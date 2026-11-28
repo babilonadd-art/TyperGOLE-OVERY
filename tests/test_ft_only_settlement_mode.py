@@ -26,7 +26,7 @@ class SettlementMarketIsolationTests(unittest.TestCase):
 
 
 class PreviousDayBttsFtSettlementTests(unittest.TestCase):
-    def test_previous_day_btts_ft_pick_is_retried_and_posted(self):
+    def test_legacy_single_btts_pick_without_double_id_is_not_settled_or_posted(self):
         tz = ZoneInfo("Europe/Warsaw")
         now = datetime(2026, 11, 10, 23, 30, tzinfo=tz)
         pick = {
@@ -43,20 +43,12 @@ class PreviousDayBttsFtSettlementTests(unittest.TestCase):
             "stake": 10,
             "telegram_message_id": 456,
         }
-        match = {
-            "home": "Home",
-            "away": "Away",
-            "status": "finished",
-            "home_score": 1,
-            "away_score": 1,
-        }
         state = {"picks": [pick]}
-        with patch.object(bot, "now_local", return_value=now) as mocked_now, patch.object(bot, "match_detail", return_value=match), patch.object(bot, "telegram_reply") as reply, patch.object(bot, "save_state"):
+        with patch.object(bot, "now_local", return_value=now), patch.object(bot, "match_detail") as match_detail, patch.object(bot, "telegram_reply") as reply, patch.object(bot, "save_state"):
             settle_picks(state, allowed_markets={BTTS_FT_MARKET})
-        self.assertTrue(pick["settled"])
-        self.assertTrue(pick["won"])
-        self.assertEqual(pick["settled_score"], "1-1")
-        reply.assert_called_once()
+        self.assertFalse(pick["settled"])
+        match_detail.assert_not_called()
+        reply.assert_not_called()
 
 
 if __name__ == "__main__":
