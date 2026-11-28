@@ -615,7 +615,7 @@ def format_btts_ft_pick_message(pick, pick_number):
     return message
 
 
-def format_btts_ft_pick_list(picks, day_key):
+def format_btts_ft_pick_list(picks, day_key, heading="⚽ <b>LISTA BTTS FT — TYPY DNIA</b>"):
     """Format a clean, readable BTTS FT daily list without internal model diagnostics."""
     day_label = datetime.fromisoformat(str(day_key)).strftime("%d.%m.%Y")
     entries = []
@@ -641,7 +641,6 @@ def format_btts_ft_pick_list(picks, day_key):
             f"<b>🕒 {kickoff.strftime('%H:%M')}  |  {home} – {away}</b>\n"
             f"⚽ BTTS TAK (CAŁY MECZ)  |  Kurs: <b>{odds:.2f}</b>{value_line}"
         )
-    heading = "⚽ <b>LISTA BTTS FT — TYPY DNIA</b>"
     return "\n\n".join((heading, f"📅 {day_label}", f"Zweryfikowane typy: {len(picks)}", *entries))
 def repair_night_btts_telegram_heading(state):
     """Add the prominent overnight heading to the already delivered night batch."""
@@ -759,7 +758,9 @@ def btts_ft_sent_picks_on_day(state, day):
         except (TypeError, ValueError):
             reset_stamp = None
     for pick in state.get("picks", []):
-        if pick.get("market") != BTTS_FT_MARKET or pick.get("delivery_status") != "sent":
+        if (pick.get("market") != BTTS_FT_MARKET
+                or pick.get("delivery_status") != "sent"
+                or pick.get("counts_toward_daily_limit") is False):
             continue
         sent_at = pick.get("sent_at")
         if not sent_at:
@@ -6897,6 +6898,113 @@ def send_btts_double_spacer():
     telegram("━━━━━━━━━━━━━━━━━━")
 
 
+def publish_btts_value_opportunities(state, candidates, day_key, excluded_ids=None):
+    """Publish up to five extra VALUE picks without consuming the ordinary BTTS cap."""
+    excluded_ids = {str(value) for value in (excluded_ids or set())}
+    sent_value = []
+    for pick in state.get("picks", []):
+        if pick.get("market") != BTTS_FT_MARKET or pick.get("delivery_status") != "sent":
+            continue
+        if pick.get("date") != day_key:
+            continue
+        metrics = (pick.get("analysis") or {}).get("metrics", {})
+        if pick.get("value_opportunity") or metrics.get("value_signal"):
+            sent_value.append(pick)
+    remaining_value = max(0, 5 - len(sent_value))
+    if remaining_value < 1:
+        print(f"OKAZJA KURSOWA: limit 5/5 wykorzystany dla {day_key}.", flush=True)
+        return
+    selected = []
+    seen = set(excluded_ids)
+    for candidate in candidates:
+        metrics = candidate.get("history_analysis", {}).get("metrics", {})
+        if not metrics.get("value_signal"):
+            continue
+        fixture_id = str(candidate.get("id") or "")
+        if not fixture_id or fixture_id in seen:
+            continue
+        # A fixture already recorded as an ordinary BTTS pick must not be sent twice.
+        if same_fixture_pick_exists(
+            state, fixture_id, candidate.get("home", ""), candidate.get("away", ""),
+            day_key, BTTS_FT_MARKET, competition=candidate.get("league", ""),
+        ):
+            continue
+        seen.add(fixture_id)
+        selected.append(candidate)
+        if len(selected) >= remaining_value:
+            break
+    if not selected:
+        print("OKAZJA KURSOWA: brak dodatkowych kandydatów spełniających filtr poza zwykłą listą BTTS.", flush=True)
+        return
+    value_picks = []
+    for candidate in selected:
+        try:
+            detail = superbet_event_detail(candidate["event_id"], probe_subscription=False)
+            quote = extract_superbet_btts_full_time(detail)
+        except Exception as exc:
+            print(f"OKAZJA KURSOWA: ponowna kontrola kursu nieudana dla {candidate['home']} - {candidate['away']}: {exc}", flush=True)
+            continue
+        if (not quote or not btts_prematch_odds_gate(quote)
+                or abs(float(quote.get("odds") or 0) - float(candidate["quote"].get("odds") or 0)) > 0.005):
+            print(f"OKAZJA KURSOWA: kurs zmienił się lub rynek zniknął — pomijam {candidate['home']} - {candidate['away']}.", flush=True)
+            continue
+        kickoff = candidate["kickoff"]
+        pick = {
+            "key": f"{candidate['id']}:{BTTS_FT_MARKET}:VALUE",
+            "id": candidate["id"], "slug": candidate["match"].get("_bot_slug") or "",
+            "home": candidate["home"], "away": candidate["away"],
+            "league": candidate["league"],
+            "competition_category": fixture_category_signature(
+                candidate["home"], candidate["away"], candidate["league"]
+            ),
+            "date": day_key, "kickoff_time": kickoff.isoformat(),
+            "market": BTTS_FT_MARKET, "stake": STAKE,
+            "odds": float(quote["odds"]), "odds_source": "Superbet",
+            "odds_market": quote.get("market"), "odds_updated_at": quote.get("updated_at"),
+            "bet_url": superbet_btts_full_time_url(candidate["event"].get("url"), quote)
+                or candidate["event"].get("url") or "",
+            "analysis": candidate["history_analysis"], "settled": False,
+            "risk_tier": candidate.get("risk_tier", "MAIN"),
+            "delivery_status": "pending", "pick_number": len(value_picks) + 1,
+            "telegram_batch_message": True, "telegram_format_version": 1,
+            "value_opportunity": True, "counts_toward_daily_limit": False,
+        }
+        state.setdefault("picks", []).append(pick)
+        if not isinstance(state.get("duplicate_guard"), list):
+            state["duplicate_guard"] = []
+        state["duplicate_guard"].append(pick)
+        value_picks.append(pick)
+        save_state(state)
+    if not value_picks:
+        return
+    try:
+        message = format_btts_ft_pick_list(
+            value_picks, day_key, heading="💎 <b>OKAZJE KURSOWE — BTTS FT</b>"
+        )
+        response = telegram(message, parse_mode="HTML")
+        result = response.get("result", {}) if isinstance(response, dict) else {}
+        if isinstance(result, list):
+            result = result[0] if result else {}
+        message_id = result.get("message_id")
+        if not message_id:
+            raise RuntimeError("Telegram nie zwrócił message_id dla listy OKAZJI KURSOWYCH.")
+        sent_at = now_local().isoformat()
+        for pick in value_picks:
+            pick["telegram_message_id"] = message_id
+            pick["telegram_list_message_id"] = message_id
+            pick["delivery_status"] = "sent"
+            pick["sent_at"] = sent_at
+        save_state(state)
+        print(f"WYSŁANO OKAZJE KURSOWE: {len(value_picks)}/5; Telegram ID={message_id}.", flush=True)
+    except Exception as exc:
+        for pick in value_picks:
+            if pick.get("delivery_status") != "sent":
+                pick["delivery_status"] = "failed"
+                pick["delivery_error"] = f"{type(exc).__name__}: {exc}"
+        save_state(state)
+        print(f"OKAZJA KURSOWA — wysyłka nieudana: {type(exc).__name__}: {exc}", flush=True)
+
+
 def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only=False):
     """Scan Superbet football offer and publish verified standalone BTTS FT prices."""
     target_day = scan_date
@@ -6909,8 +7017,11 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     sent_today = btts_ft_sent_picks_on_day(state, day_key)
     remaining = 10 if dry_run else max(0, MAX_DAILY_BTTS_FT_PICKS - len(sent_today))
     if not dry_run and remaining < 1:
-        print(f"Limit {MAX_DAILY_BTTS_FT_PICKS} BTTS FT osiągnięty dla {day_key}.", flush=True)
-        return
+        print(
+            f"Zwykły limit {MAX_DAILY_BTTS_FT_PICKS} BTTS FT osiągnięty dla {day_key}; "
+            "kontynuuję skan wyłącznie w poszukiwaniu dodatkowych OKAZJI KURSOWYCH (limit 5).",
+            flush=True,
+        )
 
     # Use the existing public, date-scoped Superbet event feed; no BSD token/API required.
     events = superbet_prematch_event_links(target_day)
@@ -7067,7 +7178,7 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     ))
     # Publish the normal BTTS FT ranking regardless of VALUE status.
     # A passing VALUE assessment adds a separate Polish annotation to that pick.
-    eligible = ranked_candidates[:10]
+    eligible = ranked_candidates[:min(10, remaining)] if not dry_run else ranked_candidates[:10]
     for candidate in eligible:
         points = float(candidate["history_analysis"]["metrics"].get("score_points") or 0)
         candidate["risk_tier"] = (
@@ -7156,6 +7267,8 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
             "bet_url": bet_url or candidate["event"].get("url") or "",
             "analysis": candidate["history_analysis"], "settled": False,
             "risk_tier": candidate.get("risk_tier", "MAIN"),
+            "value_opportunity": bool(candidate["history_analysis"].get("metrics", {}).get("value_signal")),
+            "counts_toward_daily_limit": True,
             "delivery_status": "pending", "pick_number": next_number,
             "telegram_batch_message": True,
             "telegram_format_version": 2,
@@ -7171,7 +7284,11 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     # Send the daily singles list even if fewer than two picks are available.
     # Double creation below is optional and uses only complete pairs.
     if not batch_picks:
-        print("Superbet BTTS FT: brak przeanalizowanych meczów do listy dnia.", flush=True)
+        print("Superbet BTTS FT: brak nowych zwykłych typów do listy dnia.", flush=True)
+        publish_btts_value_opportunities(
+            state, ranked_candidates, day_key,
+            excluded_ids={str(item.get("id") or "") for item in eligible},
+        )
         return
 
     try:
@@ -7292,6 +7409,11 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
                 pick["delivery_error"] = f"{type(exc).__name__}: {exc}"
         save_state(state)
         print(f"Telegram BTTS DUBLE — nie udało się wysłać pełnej paczki: {type(exc).__name__}: {exc}", flush=True)
+
+    publish_btts_value_opportunities(
+        state, ranked_candidates, day_key,
+        excluded_ids={str(pick.get("id") or "") for pick in batch_picks},
+    )
 
 
 def send_prematch_superbet_btts_picks(state):
