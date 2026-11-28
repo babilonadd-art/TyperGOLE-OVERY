@@ -626,10 +626,17 @@ def format_btts_ft_pick_list(picks, day_key):
         away = html.escape(str(pick.get("away") or "Goście"))
         league = html.escape(str(pick.get("league") or pick.get("competition") or ""))
         odds = float(pick.get("odds") or 0)
+        metrics = (pick.get("analysis") or {}).get("metrics", {})
+        value_line = ""
+        if metrics.get("value_signal"):
+            value_line = (
+                f"\n💎 VALUE: przewaga +{float(metrics.get('value_edge') or 0) * 100:.1f} pp"
+                f" | EV +{float(metrics.get('expected_roi') or 0) * 100:.1f}%"
+            )
         entries.append(
             f"<b>{number}.  {league}</b>\n"
             f"<b>🕒 {kickoff.strftime('%H:%M')}  |  {home} – {away}</b>\n"
-            f"⚽ BTTS TAK (CAŁY MECZ)  |  Kurs: <b>{odds:.2f}</b>"
+            f"⚽ BTTS TAK (CAŁY MECZ)  |  Kurs: <b>{odds:.2f}</b>{value_line}"
         )
     heading = "⚽ <b>LISTA BTTS FT — TYPY DNIA</b>"
     return "\n\n".join((heading, f"📅 {day_label}", f"Zweryfikowane typy: {len(picks)}", *entries))
