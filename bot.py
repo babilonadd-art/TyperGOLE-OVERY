@@ -3967,7 +3967,7 @@ def finalize_btts_double_settlements(state):
                     f"{leg.get('btts_double_leg_score') or 'brak'} ({period})"
                 )
             message = (
-                f"🎯 ROZLICZENIE DUBLA BTTS NR {double_number}\n"
+                f"🎯 ROZLICZENIE DUBLA BTTS — DUBEL NR {double_number}\n"
                 f"{result_text}\n\n" + "\n".join(details) +
                 f"\n\nKurs łączny: {combined_odds:.2f}{financial}"
             )
