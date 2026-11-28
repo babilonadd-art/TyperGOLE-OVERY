@@ -108,7 +108,7 @@
         "method": "open_matchday_btts_ft_value_v5",
         "league_folder": "ENG_4_league-two"
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "delivery_status": "sent",
       "pick_number": 2,
@@ -121,7 +121,11 @@
       "telegram_double_message_id": 854,
       "telegram_double_sent_at": "2026-11-28T11:03:53.125305+01:00",
       "telegram_previous_message_id": "852",
-      "telegram_format_updated_at": "2026-11-28T11:05:44.519927+01:00"
+      "telegram_format_updated_at": "2026-11-28T11:05:44.519927+01:00",
+      "won": true,
+      "settled_score": "2-3",
+      "settled_period": "FT",
+      "settled_at": "2026-11-28T22:51:54.265709+01:00"
     },
     {
       "key": "superbet:14764636:BTTS_FT",
@@ -231,7 +235,7 @@
         "method": "open_matchday_btts_ft_value_v5",
         "league_folder": "FRA_1_ligue-1"
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "delivery_status": "sent",
       "pick_number": 10,
@@ -244,7 +248,11 @@
       "telegram_double_message_id": 856,
       "telegram_double_sent_at": "2026-11-28T11:03:56.429284+01:00",
       "telegram_previous_message_id": "852",
-      "telegram_format_updated_at": "2026-11-28T11:05:44.519927+01:00"
+      "telegram_format_updated_at": "2026-11-28T11:05:44.519927+01:00",
+      "won": true,
+      "settled_score": "2-1",
+      "settled_period": "FT",
+      "settled_at": "2026-11-28T22:51:57.671505+01:00"
     },
     {
       "key": "superbet:14764558:BTTS_FT",
@@ -354,7 +362,7 @@
         "method": "open_matchday_btts_ft_value_v5",
         "league_folder": "ENG_2_championship"
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "delivery_status": "sent",
       "pick_number": 4,
@@ -367,7 +375,11 @@
       "telegram_double_message_id": 856,
       "telegram_double_sent_at": "2026-11-28T11:03:56.429265+01:00",
       "telegram_previous_message_id": "852",
-      "telegram_format_updated_at": "2026-11-28T11:05:44.519927+01:00"
+      "telegram_format_updated_at": "2026-11-28T11:05:44.519927+01:00",
+      "won": true,
+      "settled_score": "1-1",
+      "settled_period": "FT",
+      "settled_at": "2026-11-28T22:51:55.728687+01:00"
     },
     {
       "key": "superbet:15862808:BTTS_FT",
@@ -477,7 +489,7 @@
         "method": "open_matchday_btts_ft_value_v5",
         "league_folder": "ENG_5_national-league"
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "delivery_status": "sent",
       "pick_number": 3,
@@ -490,7 +502,11 @@
       "telegram_double_message_id": 854,
       "telegram_double_sent_at": "2026-11-28T11:03:53.125325+01:00",
       "telegram_previous_message_id": "852",
-      "telegram_format_updated_at": "2026-11-28T11:05:44.519927+01:00"
+      "telegram_format_updated_at": "2026-11-28T11:05:44.519927+01:00",
+      "won": true,
+      "settled_score": "3-1",
+      "settled_period": "FT",
+      "settled_at": "2026-11-28T22:51:55.038789+01:00"
     }
   ],
   "reports_sent": [],
