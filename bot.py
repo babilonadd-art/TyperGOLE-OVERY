@@ -3466,6 +3466,27 @@ def kickoff_reached_for_settlement(pick, now=None):
 
 
 def settle_picks(state, allowed_markets=None):
+    # Migrate legacy per-fixture BTTS settlements to coupon legs so they can be
+    # consolidated into exactly one result per originally published double.
+    migrated = 0
+    for legacy in state.get("picks", []):
+        if (
+            legacy.get("market") == BTTS_FT_MARKET
+            and legacy.get("telegram_double_message_id")
+            and legacy.get("settled")
+            and not legacy.get("btts_double_leg_ready")
+        ):
+            legacy["btts_double_leg_ready"] = True
+            legacy["btts_double_leg_won"] = bool(legacy.get("won"))
+            legacy["btts_double_leg_score"] = legacy.get("settled_score") or "brak"
+            legacy["btts_double_leg_period"] = legacy.get("settled_period") or "FT"
+            legacy["settled"] = False
+            legacy.pop("double_settlement_message_id", None)
+            migrated += 1
+    if migrated:
+        save_state(state)
+        print(f"BTTS DUBLE: przeniesiono {migrated} starych rozliczeń meczów do rozliczenia kuponów.", flush=True)
+
     # Non-BTTS live goal-line markets retain a 3-minute score confirmation.
     # BTTS first-half markets settle immediately on a confirmed HT score.
     confirmation_seconds = 180
