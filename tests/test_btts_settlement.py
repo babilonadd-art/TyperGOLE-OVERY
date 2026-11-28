@@ -195,14 +195,13 @@ class BttsQualityGateTests(unittest.TestCase):
         self.assertFalse(bot.btts_value_gate(0.49, 2.40))
 
     def test_accepts_probability_with_at_least_four_point_edge(self):
-        self.assertTrue(bot.btts_value_gate(0.64, 1.80))
+        self.assertTrue(bot.btts_value_gate(0.64, 1.80, sample_reliability=1.0))
 
-    def test_value_gate_uses_requested_btts_ft_odds_band(self):
-        self.assertFalse(bot.btts_value_gate(0.70, 1.49))
-        self.assertTrue(bot.btts_value_gate(0.72, 1.50))
-        self.assertTrue(bot.btts_value_gate(0.60, 2.40))
-        self.assertTrue(bot.btts_value_gate(0.70, 1.54))
-        self.assertTrue(bot.btts_value_gate(0.60, 2.41))
+    def test_prematch_odds_gate_uses_requested_btts_ft_odds_band(self):
+        self.assertTrue(bot.btts_prematch_odds_gate({"odds": 1.55}))
+        self.assertTrue(bot.btts_prematch_odds_gate({"odds": 2.40}))
+        self.assertFalse(bot.btts_prematch_odds_gate({"odds": 1.54}))
+        self.assertFalse(bot.btts_prematch_odds_gate({"odds": 2.41}))
 
     def test_rejects_invalid_odds_or_probability(self):
         self.assertFalse(bot.btts_value_gate(0.70, 1.0))

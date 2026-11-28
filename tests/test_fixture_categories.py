@@ -14,6 +14,12 @@ from bot import (
 
 
 class FixtureCategorySafetyTests(unittest.TestCase):
+    def setUp(self):
+        # The resolver caches the worldwide fixture index once per run.
+        # Reset it between tests so patched Open Matchday data stays isolated.
+        import bot
+        bot._BTTS_COMPETITION_INDEX = None
+        bot._BTTS_COMPETITION_RESOLUTION_CACHE.clear()
     def test_all_requested_youth_age_groups_are_detected(self):
         for age in range(16, 24):
             with self.subTest(age=age):
