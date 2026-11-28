@@ -62,10 +62,10 @@ def now_local():
     return datetime.now(TZ)
 
 
-# Cel: lista do 10 zweryfikowanych typów BTTS FT dziennie (Europe/Warsaw).
-# Dwa duble są budowane z czterech najwyżej ocenionych pozycji z tej listy.
-# Nie wolno dopisywać fikcyjnych kursów ani obniżać jakości tylko dla osiągnięcia celu.
-MAX_DAILY_BTTS_FT_PICKS = 10
+# Publikujemy wyłącznie duble BTTS FT: maksymalnie 4 pary (8 meczów) dziennie.
+# Nie wysyłamy osobnej listy pojedynczych typów ani dodatkowej listy okazji.
+MAX_DAILY_BTTS_FT_PICKS = 8
+MAX_DAILY_BTTS_DOUBLES = 4
 
 
 def daily_sent_match_count(state, day):
@@ -7290,139 +7290,120 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         next_number += 1
         save_state(state)
 
-    # Send the daily singles list even if fewer than two picks are available.
-    # Double creation below is optional and uses only complete pairs.
+    # Only BTTS doubles are published. Never send a singles list or a separate
+    # value-opportunity message.
     if not batch_picks:
-        print("Superbet BTTS FT: brak nowych zwykłych typów do listy dnia.", flush=True)
-        publish_btts_value_opportunities(
-            state, ranked_candidates, day_key,
-            excluded_ids={str(item.get("id") or "") for item in eligible},
-        )
+        print("BTTS DUBLE: brak nowych kandydatów do publikacji.", flush=True)
         return
 
-    try:
-        # The public daily list is always chronological, regardless of the
-        # internal quality ranking used to select the candidates.
-        batch_picks.sort(key=lambda pick: (
-            kickoff_datetime({"kickoff_time": pick.get("kickoff_time")}) or now_local(),
-            str(pick.get("home") or ""),
-            str(pick.get("away") or ""),
-        ))
-        for index, pick in enumerate(batch_picks, 1):
-            pick["pick_number"] = index
-
-        # Publish the complete numbered daily list first. Its message ID is
-        # canonical for settlement follow-ups and edits.
-        list_response = telegram(
-            format_btts_ft_pick_list(batch_picks, day_key), parse_mode="HTML"
-        )
-        list_result = list_response.get("result", {}) if isinstance(list_response, dict) else {}
-        if isinstance(list_result, list):
-            list_result = list_result[0] if list_result else {}
-        list_message_id = list_result.get("message_id")
-        if not list_message_id:
-            raise RuntimeError("Telegram nie zwrócił message_id dla listy BTTS.")
-        sent_at = now_local().isoformat()
+    # Count already published doubles for this Warsaw-local day. Each Telegram
+    # poster has one message id shared by the two fixtures in that pair.
+    sent_double_ids = {
+        str(pick.get("telegram_double_message_id"))
+        for pick in state.get("picks", [])
+        if pick.get("date") == day_key
+        and pick.get("market") == BTTS_FT_MARKET
+        and pick.get("telegram_double_message_id")
+    }
+    remaining_doubles = max(0, MAX_DAILY_BTTS_DOUBLES - len(sent_double_ids))
+    if remaining_doubles == 0:
+        print(f"BTTS DUBLE: limit {MAX_DAILY_BTTS_DOUBLES}/{MAX_DAILY_BTTS_DOUBLES} wykorzystany dla {day_key}.", flush=True)
         for pick in batch_picks:
-            pick["telegram_message_id"] = list_message_id
-            pick["telegram_list_message_id"] = list_message_id
-            pick["telegram_format_version"] = 4
-            pick["delivery_status"] = "sent"
-            pick["sent_at"] = sent_at
+            if pick.get("delivery_status") != "sent":
+                pick["delivery_status"] = "not_published_daily_double_limit"
         save_state(state)
+        return
+
+    def double_quality(pick):
+        metrics = (pick.get("analysis") or {}).get("metrics", {})
+        score = float(metrics.get("score_points") or 0)
+        probability = float(metrics.get("model_probability") or 0)
+        edge = float(metrics.get("value_edge") or 0)
+        reliability = float(metrics.get("sample_reliability") or 0)
+        passed = (
+            score >= 50.0
+            and probability >= 0.54
+            and edge >= 0.05
+            and reliability >= 0.50
+            and bool(metrics.get("value_signal"))
+        )
+        return passed, score, probability, edge, reliability
+
+    double_pool = []
+    for pick in batch_picks:
+        passed, score, probability, edge, reliability = double_quality(pick)
         print(
-            f"WYSŁANO LISTĘ BTTS FT: {len(batch_picks)}/10 typów; Telegram ID={list_message_id}.",
+            f"BTTS DUBLE GATE: {pick.get('home')} - {pick.get('away')}: "
+            f"{'PASS' if passed else 'REJECT'}; score={score:.1f}, "
+            f"P={probability:.1%}, edge={edge:.1%}, reliability={reliability:.2f}.",
             flush=True,
         )
+        if passed:
+            double_pool.append(pick)
 
-        # Doubles have a separate quality gate. A candidate is NOT included
-        # just because it ranks in the daily TOP10: it must show a credible
-        # model probability, positive price edge, adequate sample reliability
-        # and a strong overall score. If fewer than two pass, publish no double.
-        def double_quality(pick):
-            metrics = (pick.get("analysis") or {}).get("metrics", {})
-            score = float(metrics.get("score_points") or 0)
-            probability = float(metrics.get("model_probability") or 0)
-            edge = float(metrics.get("value_edge") or 0)
-            reliability = float(metrics.get("sample_reliability") or 0)
-            # Temporary relaxed gate for broader coverage in smaller leagues.
-            passed = (
-                score >= 50.0
-                and probability >= 0.54
-                and edge >= 0.05
-                and reliability >= 0.50
-                and bool(metrics.get("value_signal"))
-            )
-            return passed, score, probability, edge, reliability
-
-        double_pool = []
+    double_picks = sorted(
+        double_pool,
+        key=lambda pick: (
+            -float((pick.get("analysis") or {}).get("metrics", {}).get("score_points") or 0),
+            -float((pick.get("analysis") or {}).get("metrics", {}).get("model_probability") or 0),
+            -float((pick.get("analysis") or {}).get("metrics", {}).get("value_edge") or 0),
+            kickoff_datetime({"kickoff_time": pick.get("kickoff_time")}) or now_local(),
+        ),
+    )[:remaining_doubles * 2]
+    total_doubles = len(double_picks) // 2
+    if total_doubles == 0:
+        print(
+            f"BTTS DUBLE: tylko {len(double_picks)}/2 wymaganych kandydatów przeszło próg jakości; "
+            "nie wysyłam słabego dubla.",
+            flush=True,
+        )
         for pick in batch_picks:
-            passed, score, probability, edge, reliability = double_quality(pick)
-            print(
-                f"BTTS DUBLE GATE: {pick.get('home')} - {pick.get('away')}: "
-                f"{'PASS' if passed else 'REJECT'}; score={score:.1f}, "
-                f"P={probability:.1%}, edge={edge:.1%}, reliability={reliability:.2f}.",
-                flush=True,
-            )
-            if passed:
-                double_pool.append(pick)
+            if pick.get("delivery_status") != "sent":
+                pick["delivery_status"] = "not_selected_for_double"
+        save_state(state)
+        return
 
-        double_picks = sorted(
-            double_pool,
-            key=lambda pick: (
-                -float((pick.get("analysis") or {}).get("metrics", {}).get("score_points") or 0),
-                -float((pick.get("analysis") or {}).get("metrics", {}).get("model_probability") or 0),
-                -float((pick.get("analysis") or {}).get("metrics", {}).get("value_edge") or 0),
-                kickoff_datetime({"kickoff_time": pick.get("kickoff_time")}) or now_local(),
-            ),
-        )[:4]
-        total_doubles = len(double_picks) // 2
-        if total_doubles == 0:
-            print(
-                f"BTTS DUBLE: tylko {len(double_picks)}/2 wymaganych mocnych kandydatów "
-                "przeszło osobny próg jakości; nie wysyłam słabego dubla.",
-                flush=True,
+    telegram(
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "🔥 <b>DUBLE DNIA BTTS</b> 🔥\\n"
+        "━━━━━━━━━━━━━━━━━━",
+        parse_mode="HTML",
+    )
+    print("WYSŁANO NAGŁÓWEK: DUBLE DNIA BTTS.", flush=True)
+
+    for double_index in range(total_doubles):
+        pair = double_picks[double_index * 2:double_index * 2 + 2]
+        try:
+            double_message_id = send_btts_double_photo(
+                pair, len(sent_double_ids) + double_index + 1,
+                MAX_DAILY_BTTS_DOUBLES
             )
-        if total_doubles:
-            # A separate Telegram heading clearly separates the daily list
-            # from the double posters; no timed delay is used.
-            telegram(
-                "━━━━━━━━━━━━━━━━━━\n"
-                "🔥 <b>DUBLE DNIA BTTS</b> 🔥\n"
-                "━━━━━━━━━━━━━━━━━━",
-                parse_mode="HTML",
-            )
-            print("WYSŁANO ODDZIELNY NAGŁÓWEK: DUBLE DNIA BTTS.", flush=True)
-        for double_index in range(total_doubles):
-            pair = double_picks[double_index * 2:double_index * 2 + 2]
-            double_message_id = send_btts_double_photo(pair, double_index + 1, total_doubles)
+            sent_at = now_local().isoformat()
             for pick in pair:
-                pick["telegram_double_number"] = double_index + 1
+                pick["telegram_double_number"] = len(sent_double_ids) + double_index + 1
                 pick["telegram_double_message_id"] = double_message_id
-                pick["telegram_double_sent_at"] = now_local().isoformat()
+                pick["telegram_double_sent_at"] = sent_at
+                pick["delivery_status"] = "sent"
+                pick["sent_at"] = sent_at
             save_state(state)
             print(
-                f"WYSŁANO BTTS DUBEL {double_index + 1}/{total_doubles}: "
-                f"{pair[0].get('home')} - {pair[0].get('away')} + "
+                f"WYSŁANO BTTS DUBEL {len(sent_double_ids) + double_index + 1}/"
+                f"{MAX_DAILY_BTTS_DOUBLES}: {pair[0].get('home')} - {pair[0].get('away')} + "
                 f"{pair[1].get('home')} - {pair[1].get('away')}; Telegram ID={double_message_id}.",
                 flush=True,
             )
             if double_index + 1 < total_doubles:
                 send_btts_double_spacer()
                 time.sleep(1.2)
-
-    except Exception as exc:
-        for pick in batch_picks:
-            if pick.get("delivery_status") != "sent":
+        except Exception as exc:
+            for pick in pair:
                 pick["delivery_status"] = "failed"
                 pick["delivery_error"] = f"{type(exc).__name__}: {exc}"
-        save_state(state)
-        print(f"Telegram BTTS DUBLE — nie udało się wysłać pełnej paczki: {type(exc).__name__}: {exc}", flush=True)
+            save_state(state)
+            print(f"BTTS DUBLE — wysyłka dubla nieudana: {type(exc).__name__}: {exc}", flush=True)
+            break
 
-    publish_btts_value_opportunities(
-        state, ranked_candidates, day_key,
-        excluded_ids={str(pick.get("id") or "") for pick in batch_picks},
-    )
+    # Deliberately do not publish singles or standalone OKAZJA KURSOWA picks.
 
 
 def send_prematch_superbet_btts_picks(state):
