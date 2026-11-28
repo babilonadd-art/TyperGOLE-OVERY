@@ -7210,8 +7210,9 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
             passed = (
                 score >= 50.0
                 and probability >= 0.54
-                and edge >= 0.005
-                and reliability >= 0.35
+                and edge >= 0.05
+                and reliability >= 0.50
+                and bool(metrics.get("value_signal"))
             )
             return passed, score, probability, edge, reliability
 
