@@ -3547,15 +3547,24 @@ def settle_picks(state, allowed_markets=None):
                     period_label = "Wynik końcowy (FT)" if manual_period in ("FT", "FULL_TIME", "KONIEC") else f"Wynik — {manual_period}"
                 else:
                     period_label = "Wynik"
+                if pick.get("market") == BTTS_FT_MARKET:
+                    pick["btts_double_leg_ready"] = True
+                    pick["btts_double_leg_won"] = won
+                    pick["btts_double_leg_score"] = score_text
+                    pick["btts_double_leg_period"] = str(manual.get("period") or "FT").upper()
+                    pick["btts_double_leg_ready_at"] = now_local().isoformat()
+                    pick["settlement_method"] = "user_confirmed"
+                    pick.pop("manual_result", None)
+                    pick.pop("goal_pending_since", None)
+                    save_state(state)
+                    print(f"BTTS DUBEL — potwierdzono wynik nogi {pick.get('key')}: {result_text}; czekam na drugą nogę.", flush=True)
+                    continue
                 settlement_message = (
                     f"{pick_label}{result_text}\n{pick['home']} - {pick['away']}\n"
                     f"{period_label}: {score_text} | Gole: {goals_text}"
                     f"{winnings_text}{yield_text}"
                 )
-                telegram_reply(
-                    settlement_message,
-                    reply_to_message_id=(pick.get("telegram_double_message_id") or pick.get("telegram_message_id")),
-                )
+                telegram_reply(settlement_message, reply_to_message_id=pick.get("telegram_message_id"))
                 pick["settled"] = True
                 pick["won"] = won
                 pick["settled_score"] = score_text
@@ -3849,27 +3858,109 @@ def settle_picks(state, allowed_markets=None):
                     live_btts_label = "\n🔴 LIVE — MECZ TRWA"
             else:
                 period_label = "Wynik"
+            if pick.get("market") == BTTS_FT_MARKET:
+                pick["btts_double_leg_ready"] = True
+                pick["btts_double_leg_won"] = won
+                pick["btts_double_leg_score"] = score_text
+                pick["btts_double_leg_period"] = ("FT" if finished else "HT" if minute is not None and int(minute) <= 45 else "2H" if minute is not None else "BTTS_LIVE")
+                pick["btts_double_leg_ready_at"] = now.isoformat()
+                pick.pop("goal_pending_since", None)
+                save_state(state)
+                print(f"BTTS DUBEL — potwierdzono wynik nogi {pick.get('key')}: {result_text}; czekam na drugą nogę.", flush=True)
+                continue
             settlement_message = (
                 f"{pick_label}{result_text}\n{pick['home']} - {pick['away']}\n"
                 f"{period_label}: {score_text} | Gole: {goals_text}"
                 f"{live_btts_label}{winnings_text}{yield_text}"
             )
-            telegram_reply(
-                    settlement_message,
-                    reply_to_message_id=(pick.get("telegram_double_message_id") or pick.get("telegram_message_id")),
-                )
+            telegram_reply(settlement_message, reply_to_message_id=pick.get("telegram_message_id"))
             pick["settled"] = True
             pick["won"] = won
             pick["settled_score"] = score_text
             pick["settled_period"] = ("FT" if finished else "HT" if minute is not None and int(minute) <= 45 else "2H" if minute is not None else "BTTS_LIVE")
             pick["settled_at"] = now.isoformat()
             pick.pop("goal_pending_since", None)
-            # Persist immediately so a later scan/restart cannot lose the settlement.
             save_state(state)
             print(f"ROZLICZONO: {pick.get('key')} -> {result_text}", flush=True)
         except Exception as exc:
             print(f"Settlement error for {pick.get('key')}: {type(exc).__name__}: {exc}", flush=True)
 
+    finalize_btts_double_settlements(state)
+
+
+def finalize_btts_double_settlements(state):
+    """Publish exactly one combined settlement for each complete two-leg BTTS double."""
+    groups = {}
+    for pick in state.get("picks", []):
+        if pick.get("market") != BTTS_FT_MARKET or not pick.get("telegram_double_message_id"):
+            continue
+        if pick.get("settled") or pick.get("delivery_status", "sent") != "sent":
+            continue
+        groups.setdefault(str(pick["telegram_double_message_id"]), []).append(pick)
+
+    for message_id, legs in groups.items():
+        if len(legs) != 2:
+            print(f"BTTS DUBEL {message_id}: oczekuję dokładnie 2 nóg, znaleziono {len(legs)}.", flush=True)
+            continue
+        if not all(leg.get("btts_double_leg_ready") for leg in legs):
+            ready = sum(1 for leg in legs if leg.get("btts_double_leg_ready"))
+            print(f"BTTS DUBEL {message_id}: wyniki potwierdzone {ready}/2; nie wysyłam częściowego rozliczenia.", flush=True)
+            continue
+
+        legs.sort(key=lambda leg: (int(leg.get("pick_number") or 999999), str(leg.get("kickoff_time") or "")))
+        double_won = all(bool(leg.get("btts_double_leg_won")) for leg in legs)
+        result_text = "🟢 WYGRANY DUBEL" if double_won else "🔴 PRZEGRANY DUBEL"
+        double_number = legs[0].get("telegram_double_number") or "?"
+        try:
+            combined_odds = 1.0
+            for leg in legs:
+                combined_odds *= float(leg.get("odds") or 0)
+            stake = float(legs[0].get("double_stake", STAKE) or STAKE)
+            financial = ""
+            if double_won:
+                result = calculate_bet_result(stake, combined_odds)
+                financial = (
+                    f"\nStawka dubla: {stake:.2f} zł | Kurs łączny: {combined_odds:.2f}"
+                    f"\nPodatek 12%: {result['tax']:.2f} zł"
+                    f"\nWypłata po podatku: {result['payout']:.2f} zł"
+                    f"\nZYSK NETTO: {result['profit']:+.2f} zł"
+                )
+            else:
+                financial = f"\nStawka dubla: {stake:.2f} zł\nSTRATA: {-stake:.2f} zł"
+
+            details = []
+            for leg in legs:
+                leg_result = "🟢" if leg.get("btts_double_leg_won") else "🔴"
+                period = leg.get("btts_double_leg_period") or "FT"
+                details.append(
+                    f"{leg_result} {leg.get('home')} – {leg.get('away')}: "
+                    f"{leg.get('btts_double_leg_score') or 'brak'} ({period})"
+                )
+            message = (
+                f"🎯 ROZLICZENIE DUBLA BTTS NR {double_number}\n"
+                f"{result_text}\n\n" + "\n".join(details) +
+                f"\n\nKurs łączny: {combined_odds:.2f}{financial}"
+            )
+            response = telegram_reply(message, reply_to_message_id=int(message_id))
+            telegram_result = response.get("result", {}) if isinstance(response, dict) else {}
+            settled_at = now_local().isoformat()
+            for leg in legs:
+                leg["settled"] = True
+                leg["won"] = double_won
+                leg["settled_score"] = leg.get("btts_double_leg_score")
+                leg["settled_period"] = leg.get("btts_double_leg_period") or "FT"
+                leg["settled_at"] = settled_at
+                leg["double_settlement_won"] = double_won
+                leg["double_combined_odds"] = round(combined_odds, 4)
+                leg["double_settlement_message_id"] = telegram_result.get("message_id")
+            save_state(state)
+            print(
+                f"ROZLICZONO CAŁY DUBEL {double_number}: "
+                f"{'WYGRANA' if double_won else 'PRZEGRANA'}; Telegram message_id={telegram_result.get('message_id')}.",
+                flush=True,
+            )
+        except Exception as exc:
+            print(f"BTTS DUBEL {message_id}: błąd zbiorczego rozliczenia: {type(exc).__name__}: {exc}", flush=True)
 
 
 def retry_pending_settlement_notifications(state):
@@ -3882,6 +3973,8 @@ def retry_pending_settlement_notifications(state):
             str(item.get("kickoff_time") or ""),
         ),
     ):
+        if pick.get("market") == BTTS_FT_MARKET:
+            continue
         if not pick.get("settlement_notification_retry"):
             continue
         if not pick.get("settled") or pick.get("market") != BTTS_FT_MARKET:
@@ -3946,9 +4039,26 @@ def retry_pending_settlement_notifications(state):
 
 
 def daily_btts_net_profit(picks):
-    """Return net profit/loss for settled BTTS FT picks after the configured tax."""
+    """Calculate BTTS doubles once per coupon, not once per fixture."""
     total = 0.0
+    seen_doubles = set()
     for pick in picks:
+        double_id = pick.get("telegram_double_message_id")
+        if double_id:
+            double_id = str(double_id)
+            if double_id in seen_doubles:
+                continue
+            seen_doubles.add(double_id)
+            legs = [item for item in picks if str(item.get("telegram_double_message_id") or "") == double_id]
+            if len(legs) != 2 or not all(item.get("settled") for item in legs):
+                raise ValueError(f"Nierozliczony dubel BTTS {double_id}; bilansu nie można zamknąć.")
+            stake = float(legs[0].get("double_stake", STAKE) or STAKE)
+            if all(item.get("double_settlement_won") is True for item in legs):
+                odds = float(legs[0].get("double_combined_odds") or 0)
+                total += calculate_bet_result(stake, odds)["profit"]
+            else:
+                total -= stake
+            continue
         stake = float(pick.get("stake", STAKE) or STAKE)
         if pick.get("won") is True:
             odds = float(pick.get("odds") or 0)
