@@ -6907,8 +6907,9 @@ def publish_btts_value_opportunities(state, candidates, day_key, excluded_ids=No
             continue
         if pick.get("date") != day_key:
             continue
-        metrics = (pick.get("analysis") or {}).get("metrics", {})
-        if pick.get("value_opportunity") or metrics.get("value_signal"):
+        # Count only separately published opportunity picks, never ordinary BTTS
+        # picks that happen to carry a value annotation.
+        if pick.get("value_opportunity") is True:
             sent_value.append(pick)
     remaining_value = max(0, 5 - len(sent_value))
     if remaining_value < 1:
@@ -6919,6 +6920,13 @@ def publish_btts_value_opportunities(state, candidates, day_key, excluded_ids=No
     for candidate in candidates:
         metrics = candidate.get("history_analysis", {}).get("metrics", {})
         if not metrics.get("value_signal"):
+            continue
+        # Dedicated OKAZJA KURSOWA pool: minimum BTTS YES odds 1.90.
+        try:
+            candidate_odds = float((candidate.get("quote") or {}).get("odds") or 0)
+        except (TypeError, ValueError):
+            continue
+        if candidate_odds < 1.90:
             continue
         fixture_id = str(candidate.get("id") or "")
         if not fixture_id or fixture_id in seen:
@@ -6945,6 +6953,7 @@ def publish_btts_value_opportunities(state, candidates, day_key, excluded_ids=No
             print(f"OKAZJA KURSOWA: ponowna kontrola kursu nieudana dla {candidate['home']} - {candidate['away']}: {exc}", flush=True)
             continue
         if (not quote or not btts_prematch_odds_gate(quote)
+                or float(quote.get("odds") or 0) < 1.90
                 or abs(float(quote.get("odds") or 0) - float(candidate["quote"].get("odds") or 0)) > 0.005):
             print(f"OKAZJA KURSOWA: kurs zmienił się lub rynek zniknął — pomijam {candidate['home']} - {candidate['away']}.", flush=True)
             continue
