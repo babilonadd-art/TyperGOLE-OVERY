@@ -3490,6 +3490,15 @@ def settle_picks(state, allowed_markets=None):
             continue
         if pick.get("delivery_status", "sent") != "sent":
             continue
+        # BTTS rozliczamy wyłącznie dla meczów faktycznie opublikowanych w dub lu.
+        # Nie próbuj odpowiadać na zbiorczą listę singli ani na usunięty post.
+        if pick.get("market") == BTTS_FT_MARKET and not pick.get("telegram_double_message_id"):
+            print(
+                f"POMINIĘTO ROZLICZENIE BTTS — {pick.get('home')} - {pick.get('away')}: "
+                "brak identyfikatora opublikowanego dubla Telegram.",
+                flush=True,
+            )
+            continue
         # Explicitly excluded historical picks remain visible in the archive,
         # but must never be settled automatically or block a daily close.
         if pick.get("exclude_from_settlement"):
@@ -3545,7 +3554,7 @@ def settle_picks(state, allowed_markets=None):
                 )
                 telegram_reply(
                     settlement_message,
-                    reply_to_message_id=pick.get("telegram_message_id"),
+                    reply_to_message_id=(pick.get("telegram_double_message_id") or pick.get("telegram_message_id")),
                 )
                 pick["settled"] = True
                 pick["won"] = won
@@ -3847,7 +3856,7 @@ def settle_picks(state, allowed_markets=None):
             )
             telegram_reply(
                     settlement_message,
-                    reply_to_message_id=pick.get("telegram_message_id"),
+                    reply_to_message_id=(pick.get("telegram_double_message_id") or pick.get("telegram_message_id")),
                 )
             pick["settled"] = True
             pick["won"] = won
@@ -3914,7 +3923,7 @@ def retry_pending_settlement_notifications(state):
         try:
             response = telegram_reply(
                     message,
-                    reply_to_message_id=pick.get("telegram_message_id"),
+                    reply_to_message_id=(pick.get("telegram_double_message_id") or pick.get("telegram_message_id")),
                 )
             telegram_message = response.get("result", {}) if isinstance(response, dict) else {}
             pick["settlement_notification_retry"] = False
