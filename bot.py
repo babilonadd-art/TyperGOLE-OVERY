@@ -3931,7 +3931,16 @@ def finalize_btts_double_settlements(state):
         legs.sort(key=lambda leg: (int(leg.get("pick_number") or 999999), str(leg.get("kickoff_time") or "")))
         double_won = all(bool(leg.get("btts_double_leg_won")) for leg in legs)
         result_text = "🟢 WYGRANY DUBEL" if double_won else "🔴 PRZEGRANY DUBEL"
-        double_number = legs[0].get("telegram_double_number") or "?"
+        # Numer kuponu pochodzi wyłącznie z numeracji dubli Telegram.
+        # Nigdy nie używaj pick_number, bo to numer pojedynczego meczu z listy.
+        double_number = legs[0].get("telegram_double_number")
+        if not double_number:
+            print(
+                f"BTTS DUBEL {message_id}: brak telegram_double_number; "
+                "nie podstawiam numeru pojedynczego typu.",
+                flush=True,
+            )
+            double_number = "—"
         try:
             combined_odds = 1.0
             for leg in legs:
