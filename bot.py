@@ -630,8 +630,11 @@ def format_btts_ft_pick_list(picks, day_key):
         value_line = ""
         if metrics.get("value_signal"):
             value_line = (
-                f"\n💎 VALUE: przewaga +{float(metrics.get('value_edge') or 0) * 100:.1f} pp"
-                f" | EV +{float(metrics.get('expected_roi') or 0) * 100:.1f}%"
+                f"\n💎 <b>OKAZJA KURSOWA</b>"
+                f" | ocena: {float(metrics.get('model_probability') or 0) * 100:.1f}%"
+                f" | kurs uczciwy: {float(metrics.get('fair_odds') or 0):.2f}"
+                f"\n   Przewaga: +{float(metrics.get('value_edge') or 0) * 100:.1f} pp"
+                f" | EV: +{float(metrics.get('expected_roi') or 0) * 100:.1f}%"
             )
         entries.append(
             f"<b>{number}.  {league}</b>\n"
@@ -7030,19 +7033,16 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
             )
             continue
         metrics = history_analysis.get("metrics", {})
-        # Strict VALUE-only mode: publish only genuine price discrepancies.
-        # Ordinary high-probability BTTS picks are intentionally excluded.
+        # VALUE is an additional label only: it must never filter ordinary BTTS FT picks.
         if not bool(metrics.get("value_signal")):
             print(
-                f"BTTS VALUE REJECT: {item['home']} - {item['away']}: "
-                f"kurs={quote.get('odds')}, model={float(metrics.get('model_probability') or 0):.1%}, "
+                f"BTTS FT bez okazji kursowej: {item['home']} - {item['away']}; "
+                f"model={float(metrics.get('model_probability') or 0):.1%}, "
+                f"kurs={float(quote.get('odds') or 0):.2f}, "
                 f"edge={float(metrics.get('value_edge') or 0):+.1%}, "
-                f"EV={float(metrics.get('expected_roi') or 0):+.1%}, "
-                f"reliability={float(metrics.get('sample_reliability') or 0):.2f}; "
-                "brak wymaganej przewagi — pomijam.",
+                f"wiarygodność={float(metrics.get('sample_reliability') or 0):.2f}.",
                 flush=True,
             )
-            continue
         print(
             f"BTTS FT OCENA: {item['home']} - {item['away']}: "
             f"{metrics.get('score_points', 0)}/100 "
@@ -7065,8 +7065,8 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         -float(item["history_analysis"].get("metrics", {}).get("stat_value_edge") or 0),
         item["kickoff"], item["home"], item["away"],
     ))
-    # Strict VALUE-only output: no ordinary picks are published. Empty list
-    # is intentional when no bookmaker price discrepancy passes the gate.
+    # Publish the normal BTTS FT ranking regardless of VALUE status.
+    # A passing VALUE assessment adds a separate Polish annotation to that pick.
     eligible = ranked_candidates[:10]
     for candidate in eligible:
         points = float(candidate["history_analysis"]["metrics"].get("score_points") or 0)
@@ -7088,7 +7088,8 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         f"potwierdzone kursy BTTS FT 1.55–2.40={market_quotes_in_range}, "
         f"odrzuty z braku historii={history_rejected}, "
         f"z historią do oceny={len(ranked_candidates)}, "
-        f"wybrane VALUE BET={len(eligible)}; "
+        f"wybrane zwykłe BTTS FT={len(eligible)}, "
+        f"z dodatkową etykietą OKAZJA KURSOWA={sum(1 for item in eligible if item['history_analysis'].get('metrics', {}).get('value_signal'))}; "
         f"źródło kursów=Superbet public feed (bez BSD_API_TOKEN).",
         flush=True,
     )
