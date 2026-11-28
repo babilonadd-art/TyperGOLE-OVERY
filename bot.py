@@ -7027,7 +7027,7 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     remaining = 10 if dry_run else max(0, MAX_DAILY_BTTS_FT_PICKS - len(sent_today))
     if not dry_run and remaining < 1:
         print(
-            f"Zwykły limit {MAX_DAILY_BTTS_FT_PICKS} BTTS FT osiągnięty dla {day_key}; "
+            f"Limit puli {MAX_DAILY_BTTS_DOUBLES} dubli BTTS FT (8 meczów) osiągnięty dla {day_key}; "
             "kontynuuję skan wyłącznie w poszukiwaniu dodatkowych OKAZJI KURSOWYCH (limit 5).",
             flush=True,
         )
@@ -7413,7 +7413,7 @@ def send_prematch_superbet_btts_picks(state):
     # Zawsze tylko bieżąca data w Europe/Warsaw — nigdy jutro.
     print(
         f"BTTS FT: skan wyłącznie meczów na dziś {today.isoformat()} "
-        f"(Europe/Warsaw); limit {MAX_DAILY_BTTS_FT_PICKS} typów/dzień.",
+        f"(Europe/Warsaw); publikacja wyłącznie dubli, maks. {MAX_DAILY_BTTS_DOUBLES}/dzień.",
         flush=True,
     )
     _send_prematch_superbet_btts_picks_for_date(state, today, overnight_only=False)
