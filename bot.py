@@ -5492,17 +5492,46 @@ def send_prematch_over_15_ht_picks(state):
 MAX_DAILY_OVER_15_HT_PICKS = 20
 
 
-def btts_value_gate(model_probability, odds, min_probability=0.52, min_edge=0.015):
-    """Relaxed BTTS value gate: >=55% model probability and >=2.5pp edge."""
+def btts_value_assessment(model_probability, odds, reliability=0.0):
+    """Estimate a preliminary BTTS price edge; this is not a no-vig market consensus."""
     try:
         probability = float(model_probability)
         price = float(odds)
+        sample_reliability = float(reliability)
     except (TypeError, ValueError):
-        return False
-    if not (0.0 < probability < 1.0 and price >= 1.50):
-        return False
+        return None
+    if not (0.0 < probability < 1.0 and price >= 1.01):
+        return None
     implied_probability = 1.0 / price
-    return probability >= min_probability and probability - implied_probability >= min_edge
+    edge = probability - implied_probability
+    expected_roi = probability * price - 1.0
+    fair_odds = 1.0 / probability
+    is_value = (
+        probability >= 0.56 and edge >= 0.05
+        and expected_roi >= 0.08 and sample_reliability >= 0.50
+    )
+    return {
+        "model_probability": probability,
+        "bookmaker_implied_probability": implied_probability,
+        "fair_odds": fair_odds,
+        "edge": edge,
+        "expected_roi": expected_roi,
+        "sample_reliability": sample_reliability,
+        "is_value": is_value,
+        "method": "single_bookmaker_yes_price_preliminary_no_vig_unavailable",
+    }
+
+
+def btts_value_gate(model_probability, odds, min_probability=0.56, min_edge=0.05,
+                    reliability=0.50, sample_reliability=0.0):
+    assessment = btts_value_assessment(model_probability, odds, sample_reliability)
+    return bool(
+        assessment
+        and assessment["model_probability"] >= min_probability
+        and assessment["edge"] >= min_edge
+        and assessment["sample_reliability"] >= reliability
+        and assessment["expected_roi"] >= 0.08
+    )
 
 
 def btts_venue_fallback(overall, venue, minimum_venue_sample=2):
@@ -6270,8 +6299,11 @@ def btts_recent_form_analysis(home, away, kickoff, league="", odds=None, one_x_t
         price = float(odds)
     except (TypeError, ValueError):
         return reject("brak prawidłowego kursu BTTS")
-    implied_probability = 1.0 / price if price > 1.0 else 1.0
-    edge = probability - implied_probability
+    value_assessment = btts_value_assessment(
+        probability, price, estimate.get("reliability", 0.0)
+    )
+    implied_probability = value_assessment["bookmaker_implied_probability"]
+    edge = value_assessment["edge"]
     # Punktacja dokładnie 100 pkt łącznie z H2H.
     recent_btts = int(home_venue["last5"]) + int(away_venue["last5"])
     form_points = min(35.0, 3.5 * recent_btts)
@@ -6298,8 +6330,8 @@ def btts_recent_form_analysis(home, away, kickoff, league="", odds=None, one_x_t
         balance_points = 0.0
     stat_matches = home_venue["last5_played"] + away_venue["last5_played"]
     stat_btts_rate = recent_btts / stat_matches if stat_matches else 0.0
-    value_edge = stat_btts_rate - implied_probability
-    value_points = 15.0 if value_edge >= 0.10 else 0.0
+    value_edge = edge
+    value_points = 15.0 if value_assessment["is_value"] else 0.0
     # Brak potwierdzonego feedu absencji: brak danych = 0 pkt (nie zakładamy zdrowego składu).
     # Gdy feed zostanie podłączony: brak kluczowych absencji +10, brak kluczowego
     # strzelca -10; brak podstawowego bramkarza +5, łączny bonus maks. 10 pkt.
@@ -6359,6 +6391,10 @@ def btts_recent_form_analysis(home, away, kickoff, league="", odds=None, one_x_t
         "away_opponent_sample": opponent_strength["sample_away"],
         "implied_probability": implied_probability,
         "value_edge": edge,
+        "fair_odds": value_assessment["fair_odds"],
+        "expected_roi": value_assessment["expected_roi"],
+        "value_signal": value_assessment["is_value"],
+        "value_method": value_assessment["method"],
         "poisson_probability": estimate["poisson_probability"],
         "expected_home_goals": estimate["lambda_home"],
         "expected_away_goals": estimate["lambda_away"],
