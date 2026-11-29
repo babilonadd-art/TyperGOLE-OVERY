@@ -2679,6 +2679,48 @@ def is_israeli_btts_competition(competition="", event=None):
     return False
 
 
+def is_south_african_btts_competition(competition="", event=None):
+    """Exclude South African domestic competitions from BTTS FT."""
+    label = unicodedata.normalize("NFKD", str(competition or "")).casefold()
+    label = "".join(ch for ch in label if not unicodedata.combining(ch))
+    compact = re.sub(r"[^a-z0-9]+", " ", label).strip()
+    south_africa_terms = (
+        "south africa", "south african", "rsa premier", "south africa premier",
+        "south african premiership", "premier soccer league",
+        "national first division", "motsepe foundation championship",
+        "abc motsepe league", "nedbank cup", "mtn 8", "carling knockout",
+        "south african cup", "south africa cup",
+    )
+    if any(term in compact for term in south_africa_terms):
+        return True
+
+    country_keys = {
+        "country", "country_name", "countryname", "country_code",
+        "countrycode", "region", "region_name", "nation",
+    }
+    queue = [event] if isinstance(event, dict) else []
+    seen = set()
+    while queue:
+        node = queue.pop()
+        if not isinstance(node, dict) or id(node) in seen:
+            continue
+        seen.add(id(node))
+        for key, value in node.items():
+            normalized_key = re.sub(r"[^a-z0-9]+", "_", str(key).casefold())
+            if normalized_key in country_keys:
+                if isinstance(value, dict):
+                    value = first(value, "name", "title", "code", default="")
+                country = unicodedata.normalize("NFKD", str(value or "")).casefold()
+                country = "".join(ch for ch in country if not unicodedata.combining(ch))
+                if country.strip() in {"south africa", "za", "zaf", "rsa", "south african"}:
+                    return True
+            if isinstance(value, dict):
+                queue.append(value)
+            elif isinstance(value, list):
+                queue.extend(item for item in value if isinstance(item, dict))
+    return False
+
+
 def btts_overnight_scan_date(current=None):
     """Return today's local calendar date for the all-day BTTS scan."""
     current = (current or now_local()).astimezone(TZ)
@@ -7217,6 +7259,13 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
                 flush=True,
             )
             continue
+        if is_south_african_btts_competition(league_source, event):
+            print(
+                f"BTTS FT: pomijam rozgrywki RPA — {home} - {away} "
+                f"({league_source or 'kraj z metadanych'}).",
+                flush=True,
+            )
+            continue
         # Missing competition metadata is NOT a reason to discard a fixture.
         # Use a verified label when available; otherwise mark it explicitly and
         # analyze each team's broader verified match history (without guessing a league).
@@ -7454,7 +7503,16 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         and pick.get("market") == BTTS_FT_MARKET
         and pick.get("telegram_double_message_id")
     }
-    remaining_doubles = max(0, MAX_DAILY_BTTS_DOUBLES - len(sent_double_ids))
+    counted_double_ids = {
+        str(pick.get("telegram_double_message_id"))
+        for pick in state.get("picks", [])
+        if pick.get("date") == day_key
+        and pick.get("market") == BTTS_FT_MARKET
+        and pick.get("telegram_double_message_id")
+        and pick.get("counts_toward_daily_limit") is not False
+    }
+    double_number_offset = len(sent_double_ids)
+    remaining_doubles = max(0, MAX_DAILY_BTTS_DOUBLES - len(counted_double_ids))
     if remaining_doubles == 0:
         print(f"BTTS DUBLE: limit {MAX_DAILY_BTTS_DOUBLES}/{MAX_DAILY_BTTS_DOUBLES} wykorzystany dla {day_key}.", flush=True)
         for pick in batch_picks:
@@ -7523,21 +7581,22 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     for double_index in range(total_doubles):
         pair = double_picks[double_index * 2:double_index * 2 + 2]
         try:
+            absolute_double_number = double_number_offset + double_index + 1
+            series_total = double_number_offset + total_doubles
             double_message_id = send_btts_double_photo(
-                pair, len(sent_double_ids) + double_index + 1,
-                MAX_DAILY_BTTS_DOUBLES
+                pair, absolute_double_number, series_total
             )
             sent_at = now_local().isoformat()
             for pick in pair:
-                pick["telegram_double_number"] = len(sent_double_ids) + double_index + 1
+                pick["telegram_double_number"] = absolute_double_number
                 pick["telegram_double_message_id"] = double_message_id
                 pick["telegram_double_sent_at"] = sent_at
                 pick["delivery_status"] = "sent"
                 pick["sent_at"] = sent_at
             save_state(state)
             print(
-                f"WYSŁANO BTTS DUBEL {len(sent_double_ids) + double_index + 1}/"
-                f"{MAX_DAILY_BTTS_DOUBLES}: {pair[0].get('home')} - {pair[0].get('away')} + "
+                f"WYSŁANO BTTS DUBEL {absolute_double_number}/"
+                f"{series_total}: {pair[0].get('home')} - {pair[0].get('away')} + "
                 f"{pair[1].get('home')} - {pair[1].get('away')}; Telegram ID={double_message_id}.",
                 flush=True,
             )
