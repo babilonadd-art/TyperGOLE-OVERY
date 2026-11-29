@@ -3573,10 +3573,16 @@ def settle_picks(state, allowed_markets=None):
             continue
         if pick.get("settled"):
             continue
-        if not pick.get("telegram_message_id"):
+        # BTTS FT is published as a two-leg poster; reply to that shared post.
+        reply_target_id = (
+            pick.get("telegram_double_message_id")
+            if pick.get("market") == BTTS_FT_MARKET
+            else pick.get("telegram_message_id")
+        )
+        if not reply_target_id:
             print(
-                f"ROZLICZENIE WSTRZYMANE — {pick.get('home')} - {pick.get('away')}: "
-                "brak telegram_message_id; nie wysyłam wyniku jako osobnej wiadomości.",
+                f"ROZLICZENIE WSTRZYMANE — {pick.get('home')} - {pick.get('away')}: ",
+                "brak identyfikatora oryginalnego posta Telegram.",
                 flush=True,
             )
             continue
