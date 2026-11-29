@@ -1337,7 +1337,7 @@
         "method": "open_matchday_btts_ft_value_v5",
         "league_folder": "BUL_1_efbet-liga"
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "value_opportunity": true,
       "counts_toward_daily_limit": true,
@@ -1353,7 +1353,14 @@
       "btts_double_leg_won": true,
       "btts_double_leg_score": "2-1",
       "btts_double_leg_period": "FT",
-      "btts_double_leg_ready_at": "2026-11-29T22:32:49.083626+01:00"
+      "btts_double_leg_ready_at": "2026-11-29T23:27:49.118226+01:00",
+      "won": true,
+      "settled_score": "2-1",
+      "settled_period": "FT",
+      "settled_at": "2026-11-29T23:27:50.604700+01:00",
+      "double_settlement_won": true,
+      "double_combined_odds": 2.8552,
+      "double_settlement_message_id": 883
     },
     {
       "key": "superbet:14780647:BTTS_FT",
@@ -1467,7 +1474,7 @@
         "method": "open_matchday_btts_ft_value_v5",
         "league_folder": "ESP_1_la-liga"
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "value_opportunity": true,
       "counts_toward_daily_limit": true,
@@ -1478,7 +1485,19 @@
       "telegram_double_number": 4,
       "telegram_double_message_id": 877,
       "telegram_double_sent_at": "2026-11-29T00:09:06.811721+01:00",
-      "sent_at": "2026-11-29T00:09:06.811721+01:00"
+      "sent_at": "2026-11-29T00:09:06.811721+01:00",
+      "btts_double_leg_ready": true,
+      "btts_double_leg_won": true,
+      "btts_double_leg_score": "1-2",
+      "btts_double_leg_period": "2H",
+      "btts_double_leg_ready_at": "2026-11-29T23:27:50.266085+01:00",
+      "won": true,
+      "settled_score": "1-2",
+      "settled_period": "2H",
+      "settled_at": "2026-11-29T23:27:50.604700+01:00",
+      "double_settlement_won": true,
+      "double_combined_odds": 2.8552,
+      "double_settlement_message_id": 883
     },
     {
       "key": "superbet:15937929:BTTS_FT",
@@ -1870,7 +1889,7 @@
       "btts_double_leg_won": false,
       "btts_double_leg_score": "4-0",
       "btts_double_leg_period": "FT",
-      "btts_double_leg_ready_at": "2026-11-29T22:32:48.944074+01:00"
+      "btts_double_leg_ready_at": "2026-11-29T23:27:49.003007+01:00"
     },
     {
       "key": "superbet:15755226:BTTS_FT",
