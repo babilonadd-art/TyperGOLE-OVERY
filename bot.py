@@ -6736,6 +6736,100 @@ def log_superbet_market_diagnostics(event_detail, fixture, max_rows=100):
 
 
 
+def btts_underdog_scoring_gate(one_x_two, metrics):
+    """
+    Assess the weaker side's chance to score from its own scoring record and
+    the favourite's clean-sheet record. 1X2 odds identify the sides only;
+    they never reject a match by themselves.
+    """
+    if not isinstance(one_x_two, dict):
+        return True, {"available": False, "reason": "brak kursów 1X2"}
+
+    try:
+        home_price = float(one_x_two["home"])
+        away_price = float(one_x_two["away"])
+        if home_price <= 1.0 or away_price <= 1.0:
+            raise ValueError("invalid 1X2")
+    except (KeyError, TypeError, ValueError):
+        return True, {"available": False, "reason": "brak wiarygodnych kursów 1X2"}
+
+    if home_price > away_price:
+        side = "home"
+        label = "gospodarze"
+        expected_goals = metrics.get("expected_home_goals")
+        scored_rate = metrics.get("home_scored_rate")
+        venue_rate = metrics.get("home_venue_scored_rate")
+        venue_goals = metrics.get("home_venue_goals_for_avg")
+        sample = metrics.get("home_btts_played", 0)
+        venue_sample = metrics.get("home_venue_played", 0)
+        favourite_clean_sheets = metrics.get("away_clean_sheets")
+    else:
+        side = "away"
+        label = "goście"
+        expected_goals = metrics.get("expected_away_goals")
+        scored_rate = metrics.get("away_scored_rate")
+        venue_rate = metrics.get("away_venue_scored_rate")
+        venue_goals = metrics.get("away_venue_goals_for_avg")
+        sample = metrics.get("away_btts_played", 0)
+        venue_sample = metrics.get("away_venue_played", 0)
+        favourite_clean_sheets = metrics.get("home_clean_sheets")
+
+    try:
+        expected_goals = float(expected_goals)
+        scored_rate = float(scored_rate)
+        venue_rate = float(venue_rate)
+        venue_goals = float(venue_goals)
+        favourite_clean_sheets = float(favourite_clean_sheets)
+        sample = int(sample or 0)
+        venue_sample = int(venue_sample or 0)
+    except (TypeError, ValueError):
+        return True, {"available": False, "side": label, "reason": "niepełne dane o zdobywaniu goli"}
+
+    poisson_score_chance = 1.0 - math.exp(-max(0.0, expected_goals))
+    # Blend modelled scoring chance with observed scoring frequency. Sparse
+    # venue samples receive less weight; odds only identify which side is weaker.
+    observed_weight = 0.30 if sample >= 5 else 0.15
+    venue_weight = 0.20 if venue_sample >= 3 else 0.05
+    poisson_weight = 1.0 - observed_weight - venue_weight
+    scoring_support = (
+        poisson_weight * poisson_score_chance
+        + observed_weight * scored_rate
+        + venue_weight * venue_rate
+    )
+
+    # Reject only when several independent warning signs agree. A short-priced
+    # favourite alone, a penalty, or a single upset scenario is never sufficient.
+    enough_data = sample >= 5
+    weak_attack = (
+        scoring_support < 0.54
+        and scored_rate < 0.60
+        and expected_goals < 1.05
+    )
+    exposed_favourite = favourite_clean_sheets >= 0.30
+    reject = enough_data and weak_attack and exposed_favourite
+    details = {
+        "available": True,
+        "underdog_side": side,
+        "underdog_label": label,
+        "underdog_1x2_odds": max(home_price, away_price),
+        "underdog_expected_goals": round(expected_goals, 3),
+        "underdog_poisson_score_chance": round(poisson_score_chance, 4),
+        "underdog_scored_rate": round(scored_rate, 4),
+        "underdog_venue_scored_rate": round(venue_rate, 4),
+        "underdog_venue_goals_avg": round(venue_goals, 3),
+        "favourite_clean_sheet_rate": round(favourite_clean_sheets, 4),
+        "underdog_scoring_support": round(scoring_support, 4),
+        "sample": sample,
+        "venue_sample": venue_sample,
+        "rejected": reject,
+        "reason": (
+            "słabe argumenty za golem słabszej drużyny i wysoka skuteczność czystych kont faworyta"
+            if reject else "słabsza drużyna ma wystarczające lub niejednoznaczne argumenty za golem"
+        ),
+    }
+    return not reject, details
+
+
 def btts_1x2_risk_gate(one_x_two, metrics):
     """Reject heavily priced underdogs unless their scoring record supports BTTS."""
     if not isinstance(one_x_two, dict):
@@ -7357,6 +7451,25 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
             )
             continue
         metrics = history_analysis.get("metrics", {})
+        underdog_ok, underdog_assessment = btts_underdog_scoring_gate(one_x_two, metrics)
+        metrics["underdog_scoring_assessment"] = underdog_assessment
+        if not underdog_ok:
+            print(
+                f"BTTS FT: odrzut {item['home']} - {item['away']}: "
+                f"{underdog_assessment.get('reason')}; "
+                f"szansa wsparcia gola słabszej drużyny="
+                f"{underdog_assessment.get('underdog_scoring_support', 0):.1%}, "
+                f"prognoza goli={underdog_assessment.get('underdog_expected_goals')}.",
+                flush=True,
+            )
+            continue
+        print(
+            f"BTTS FT: ocena gola słabszej drużyny {item['home']} - {item['away']}: "
+            f"{underdog_assessment.get('underdog_scoring_support', 0):.1%}; "
+            f"kurs 1X2={underdog_assessment.get('underdog_1x2_odds', 'brak')} "
+            f"(kurs służy wyłącznie do wskazania słabszej strony).",
+            flush=True,
+        )
         # VALUE is an additional label only: it must never filter ordinary BTTS FT picks.
         if not bool(metrics.get("value_signal")):
             print(
