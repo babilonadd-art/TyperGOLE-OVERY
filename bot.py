@@ -7505,11 +7505,8 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     }
     counted_double_ids = {
         str(pick.get("telegram_double_message_id"))
-        for pick in state.get("picks", [])
-        if pick.get("date") == day_key
-        and pick.get("market") == BTTS_FT_MARKET
-        and pick.get("telegram_double_message_id")
-        and pick.get("counts_toward_daily_limit") is not False
+        for pick in btts_ft_sent_picks_on_day(state, day_key)
+        if pick.get("telegram_double_message_id")
     }
     double_number_offset = len(sent_double_ids)
     remaining_doubles = max(0, MAX_DAILY_BTTS_DOUBLES - len(counted_double_ids))
