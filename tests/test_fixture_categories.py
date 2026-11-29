@@ -112,6 +112,15 @@ class FixtureCategorySafetyTests(unittest.TestCase):
         ))
 
 
+    def test_south_african_domestic_competitions_are_excluded_from_btts(self):
+        from bot import is_south_african_btts_competition
+
+        self.assertTrue(is_south_african_btts_competition("South African Premiership"))
+        self.assertTrue(is_south_african_btts_competition("Premier Soccer League"))
+        self.assertTrue(is_south_african_btts_competition("", {"country": {"name": "South Africa"}}))
+        self.assertTrue(is_south_african_btts_competition("", {"country_code": "ZA"}))
+        self.assertFalse(is_south_african_btts_competition("English Premier League"))
+
     def test_missing_superbet_league_resolves_from_exact_open_matchday_fixture(self):
         fixture = {
             "home": "Arsenal FC", "away": "Borussia Dortmund",
