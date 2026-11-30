@@ -24,10 +24,10 @@ on:
 permissions:
   contents: write
 
-# Nie anuluj działającego skanowania przy następnym wywołaniu cron.
-# GitHub utrzyma najwyżej jeden oczekujący przebieg dla tej grupy.
+# Jeden wspólny zamek dla cron, push i ręcznych uruchomień.
+# Zapobiega równoległemu wysłaniu tego samego dubla ze starego stanu data/state.json.
 concurrency:
-  group: typergole-btts-ft-${{ github.event_name }}-${{ github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish manual BTTS doubles') && github.run_id || 'standard' }}
+  group: typergole-btts-ft
   cancel-in-progress: false
 
 jobs:
