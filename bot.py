@@ -2717,7 +2717,7 @@ def is_italian_btts_competition(competition="", event=None):
 
     # Keep only Italy's senior men's Serie A. All other Italian competitions
     # (Serie B/C and lower, cups, youth and women's leagues) are excluded.
-    serie_a_label = bool(re.search(r"\\bserie\\s*a\\b", compact))
+    serie_a_label = bool(re.search(r"\bserie\s*a\b", compact))
     if serie_a_label and not any(term in compact for term in ("women", "woman", "femminile", "femminili", "u19", "u20", "u21", "primavera")):
         return False
     return True
