@@ -7643,12 +7643,16 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         probability = float(metrics.get("model_probability") or 0)
         edge = float(metrics.get("value_edge") or 0)
         reliability = float(metrics.get("sample_reliability") or 0)
+
+        # A positive VALUE edge is useful information, but it is NOT a
+        # prerequisite for a sound BTTS double. The previous gate demanded
+        # both edge >= 5% and value_signal=True, which discarded otherwise
+        # credible BTTS candidates and often left only one double.
+        # The underdog-scoring gate has already run before this point.
         passed = (
             score >= 50.0
             and probability >= 0.54
-            and edge >= 0.05
             and reliability >= 0.50
-            and bool(metrics.get("value_signal"))
         )
         return passed, score, probability, edge, reliability
 
