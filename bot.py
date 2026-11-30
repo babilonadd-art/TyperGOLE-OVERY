@@ -6962,6 +6962,20 @@ def btts_prematch_odds_gate(btts_quote):
         return False
     return 1.55 <= btts_odds <= 2.40
 
+def btts_competition_is_confirmed(league):
+    """Require a real competition name before a BTTS FT candidate can be analyzed."""
+    value = str(league or "").strip().casefold()
+    if not value:
+        return False
+    unconfirmed_markers = (
+        "unknown",
+        "liga nieznana",
+        "nieznana liga",
+        "rozgrywki niepotwierdzone",
+        "liga niepotwierdzona",
+    )
+    return not any(marker in value for marker in unconfirmed_markers)
+
 
 def render_btts_double_graphic(pair):
     """Render BTTS doubles with hard clipping to each poster field."""
@@ -7455,17 +7469,13 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         league, league_source_name = resolve_btts_competition(
             home, away, kickoff, preferred=league_source
         )
-        league_confirmed = bool(
-            league and "unknown" not in league.casefold()
-            and "liga nieznana" not in league.casefold()
-        )
+        league_confirmed = btts_competition_is_confirmed(league)
         if not league_confirmed:
-            league = "Rozgrywki niepotwierdzone"
             print(
-                f"Superbet BTTS FT: brak etykiety rozgrywek dla {home} - {away}; "
-                "mecz pozostaje w analizie na podstawie historii obu drużyn.",
+                f"Superbet BTTS FT: pomijam {home} - {away}: brak potwierdzonej nazwy rozgrywek.",
                 flush=True,
             )
+            continue
         identifier = str(match.get("id") or match_identifier(match) or match.get("_bot_slug") or "")
         if same_fixture_pick_exists(
             state, identifier, home, away, day_key, BTTS_FT_MARKET,
@@ -7728,9 +7738,14 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     if remaining_doubles == 0:
         print(
             f"BTTS DUBLE: limit {MAX_DAILY_BTTS_DOUBLES}/{MAX_DAILY_BTTS_DOUBLES} wykorzystany "
-            f"dla {day_key}; nadal sprawdzam osobny limit typów solo.",
+            f"dla {day_key}; pomijam kolejne publikacje.",
             flush=True,
         )
+        for pick in batch_picks:
+            if pick.get("delivery_status") != "sent":
+                pick["delivery_status"] = "not_published_daily_double_limit"
+        save_state(state)
+        return
 
     def double_quality(pick):
         metrics = (pick.get("analysis") or {}).get("metrics", {})
@@ -7785,10 +7800,15 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     total_doubles = len(double_picks) // 2
     if total_doubles == 0:
         print(
-            f"BTTS DUBLE: tylko {len(double_picks)}/2 wymaganych kandydatów; "
-            "jeśli kandydat przeszedł próg jakości, publikuję go solo.",
+            f"BTTS DUBLE: tylko {len(double_picks)}/2 wymaganych kandydatów przeszło próg jakości; "
+            "nie wysyłam niepełnego dubla.",
             flush=True,
         )
+        for pick in batch_picks:
+            if pick.get("delivery_status") != "sent":
+                pick["delivery_status"] = "not_selected_for_double"
+        save_state(state)
+        return
 
     if total_doubles:
         telegram(
@@ -7831,66 +7851,6 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
             save_state(state)
             print(f"BTTS DUBLE — wysyłka dubla nieudana: {type(exc).__name__}: {exc}", flush=True)
             break
-
-    # A qualified odd leftover (or a lone candidate) is sent separately.
-    # Singles have their own daily cap and do not consume the four-double quota.
-    used_double_keys = {
-        str(pick.get("key") or pick.get("id") or "")
-        for pick in double_picks[:total_doubles * 2]
-    }
-    single_pool = [
-        pick for pick in double_pool
-        if str(pick.get("key") or pick.get("id") or "") not in used_double_keys
-    ]
-    sent_singles = [
-        pick for pick in state.get("picks", [])
-        if pick.get("date") == day_key
-        and pick.get("market") == BTTS_FT_MARKET
-        and pick.get("delivery_status") == "sent"
-        and not pick.get("telegram_double_message_id")
-        and pick.get("telegram_message_id")
-    ]
-    single_limit = 4
-    remaining_singles = max(0, single_limit - len(sent_singles))
-    for single_index, pick in enumerate(single_pool[:remaining_singles], 1):
-        try:
-            message = (
-                "━━━━━━━━━━━━━━━━━━\\n"
-                "🎯 <b>POJEDYNCZY TYP BTTS FT</b>\\n"
-                "━━━━━━━━━━━━━━━━━━\\n"
-                + format_btts_ft_pick_message(pick, int(pick.get("pick_number") or single_index))
-            )
-            response = telegram(message, parse_mode="HTML")
-            result = response.get("result", []) if isinstance(response, dict) else []
-            if isinstance(result, list):
-                result = result[0] if result else {}
-            if not isinstance(result, dict) or not result.get("message_id"):
-                raise RuntimeError(f"Telegram nie zwrócił message_id: {response}")
-            message_id = result["message_id"]
-            sent_at = now_local().isoformat()
-            pick["telegram_message_id"] = message_id
-            pick["telegram_sent_at"] = sent_at
-            pick["delivery_status"] = "sent"
-            pick["sent_at"] = sent_at
-            pick["telegram_delivery_type"] = "single"
-            save_state(state)
-            print(
-                f"WYSŁANO BTTS SOLO: {pick.get('home')} - {pick.get('away')}; "
-                f"kurs={float(pick.get('odds') or 0):.2f}; Telegram ID={message_id}.",
-                flush=True,
-            )
-        except Exception as exc:
-            pick["delivery_status"] = "failed"
-            pick["delivery_error"] = f"{type(exc).__name__}: {exc}"
-            save_state(state)
-            print(f"BTTS SOLO — wysyłka nieudana: {type(exc).__name__}: {exc}", flush=True)
-
-    if len(single_pool) > remaining_singles:
-        print(
-            f"BTTS SOLO: limit {single_limit}/dzień osiągnięty; "
-            f"pozostało niewysłanych kandydatów={len(single_pool) - remaining_singles}.",
-            flush=True,
-        )
 
 
 def send_prematch_superbet_btts_picks(state):
