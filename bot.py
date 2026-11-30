@@ -2679,20 +2679,17 @@ def is_israeli_btts_competition(competition="", event=None):
     return False
 
 
-def is_italian_serie_b_btts_competition(competition="", event=None):
-    """Exclude Italy's Serie B from BTTS FT without blocking other countries' Serie B leagues."""
+def is_italian_btts_competition(competition="", event=None):
+    """Exclude all Italian BTTS competitions except the men's Serie A top flight."""
     label = unicodedata.normalize("NFKD", str(competition or "")).casefold()
     label = "".join(ch for ch in label if not unicodedata.combining(ch))
     compact = re.sub(r"[^a-z0-9]+", " ", label).strip()
-    if not re.search(r"\bserie\s*b(?:kt)?\b", compact):
-        return False
-    if any(term in compact for term in ("italy", "italia", "italian", "italiana")):
-        return True
 
     country_keys = {
         "country", "country_name", "countryname", "country_code",
         "countrycode", "region", "region_name", "nation",
     }
+    italy_metadata = False
     queue = [event] if isinstance(event, dict) else []
     seen = set()
     while queue:
@@ -2707,13 +2704,23 @@ def is_italian_serie_b_btts_competition(competition="", event=None):
                     value = first(value, "name", "title", "code", default="")
                 country = unicodedata.normalize("NFKD", str(value or "")).casefold()
                 country = "".join(ch for ch in country if not unicodedata.combining(ch))
-                if country.strip() in {"italy", "italia", "it", "ita"}:
-                    return True
+                if country.strip() in {"italy", "italia", "it", "ita", "italian"}:
+                    italy_metadata = True
             if isinstance(value, dict):
                 queue.append(value)
             elif isinstance(value, list):
                 queue.extend(item for item in value if isinstance(item, dict))
-    return False
+
+    explicit_italy = any(term in compact for term in ("italy", "italia", "italian", "italiana"))
+    if not (italy_metadata or explicit_italy):
+        return False
+
+    # Keep only Italy's senior men's Serie A. All other Italian competitions
+    # (Serie B/C and lower, cups, youth and women's leagues) are excluded.
+    serie_a_label = bool(re.search(r"\\bserie\\s*a\\b", compact))
+    if serie_a_label and not any(term in compact for term in ("women", "woman", "femminile", "femminili", "u19", "u20", "u21", "primavera")):
+        return False
+    return True
 
 
 def is_south_african_btts_competition(competition="", event=None):
@@ -7405,9 +7412,9 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
                 flush=True,
             )
             continue
-        if is_italian_serie_b_btts_competition(league_source, event):
+        if is_italian_btts_competition(league_source, event):
             print(
-                f"BTTS FT: pomijam włoską Serie B — {home} - {away} "
+                f"BTTS FT: pomijam włoskie rozgrywki poza Serie A — {home} - {away} "
                 f"({league_source or 'Serie B z kraju IT'}).",
                 flush=True,
             )
