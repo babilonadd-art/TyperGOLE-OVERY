@@ -6394,7 +6394,11 @@ def btts_recent_form_analysis(home, away, kickoff, league="", odds=None, one_x_t
                 flush=True,
             )
         else:
-            return reject("brak jakiejkolwiek wiarygodnej historii obu drużyn")
+            print(
+                f"BTTS: {home} - {away}: brak historii w darmowych bazach; "
+                "nie odrzucam meczu — stosuję neutralny profil i obniżam wiarygodność.",
+                flush=True,
+            )
 
     def matches_team(row, team, side):
         return team_name_similarity(row.get(side), team) >= 0.83
@@ -6518,8 +6522,34 @@ def btts_recent_form_analysis(home, away, kickoff, league="", odds=None, one_x_t
     home_venue_raw = summarize(team_rows, home, "home")
     away_venue_raw = summarize(team_rows, away, "away")
 
+    def neutral_history_prior():
+        # Transparent league-neutral prior: no fabricated match counts or form.
+        # It permits the fixture to reach the remaining checks while reliability
+        # stays at zero until real team results are available.
+        return {
+            "played": 0, "btts": 0.50, "clean_sheets": 0.25,
+            "failed_to_score": 0.25, "scored_rate": 0.75,
+            "avg_goals": 2.40, "goals_for_avg": 1.20,
+            "goals_against_avg": 1.20, "last5": 0, "last5_played": 0,
+            "last5_scored": 0, "last5_conceded": 0,
+            "last5_goals_for_avg": 1.20, "last5_goals_against_avg": 1.20,
+            "btts_count": 0, "last5_clean_sheets": 0,
+            "last3_btts_count": 0, "last3_btts_streak": False,
+            "shots_avg": None, "shots_sample": 0,
+            "shots_on_target_avg": None, "shots_on_target_sample": 0,
+            "corners_avg": None, "corners_sample": 0,
+        }
+
     if min(home_all["played"], away_all["played"]) == 0:
-        return reject("brak historii jednej z drużyn — bez typowania na podstawie samego kursu")
+        print(
+            f"BTTS: {home} - {away}: brak historii przynajmniej jednej drużyny; "
+            "kontynuuję na neutralnym profilu, bez udawania statystyk.",
+            flush=True,
+        )
+        if home_all["played"] == 0:
+            home_all = neutral_history_prior()
+        if away_all["played"] == 0:
+            away_all = neutral_history_prior()
 
     # Sparse home/away history is not a reason to discard a fixture. Fall back
     # to each team's overall completed matches, while retaining the real venue
