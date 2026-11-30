@@ -2684,7 +2684,7 @@ def is_italian_serie_b_btts_competition(competition="", event=None):
     label = unicodedata.normalize("NFKD", str(competition or "")).casefold()
     label = "".join(ch for ch in label if not unicodedata.combining(ch))
     compact = re.sub(r"[^a-z0-9]+", " ", label).strip()
-    if not re.search(r"\\bserie\\s*b(?:kt)?\\b", compact):
+    if not re.search(r"\bserie\s*b(?:kt)?\b", compact):
         return False
     if any(term in compact for term in ("italy", "italia", "italian", "italiana")):
         return True
