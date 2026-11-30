@@ -15129,11 +15129,14 @@
       "delivery_status": "sent",
       "pick_number": 4,
       "telegram_batch_message": true,
-      "telegram_format_version": 2,
-      "telegram_message_id": 905,
+      "telegram_format_version": 6,
+      "telegram_message_id": 906,
       "telegram_sent_at": "2026-11-30T22:34:15.014846+01:00",
       "sent_at": "2026-11-30T22:34:15.014846+01:00",
-      "telegram_delivery_type": "single"
+      "telegram_delivery_type": "single",
+      "telegram_previous_message_id": "905",
+      "telegram_list_message_id": 906,
+      "telegram_format_updated_at": "2026-11-30T23:47:54.225564+01:00"
     }
   ],
   "reports_sent": [],
