@@ -7555,7 +7555,7 @@
       "btts_double_leg_won": false,
       "btts_double_leg_score": "0-1",
       "btts_double_leg_period": "FT",
-      "btts_double_leg_ready_at": "2026-11-30T21:35:00.936301+01:00"
+      "btts_double_leg_ready_at": "2026-11-30T21:39:31.877221+01:00"
     },
     {
       "key": "superbet:16087657:BTTS_FT",
@@ -14986,6 +14986,69 @@
       "pick_number": 3,
       "telegram_batch_message": true,
       "telegram_format_version": 2
+    },
+    {
+      "key": "superbet:16145796:BTTS_FT",
+      "id": "superbet:16145796",
+      "slug": "vila-real-fc-ce-vs-tirol-cefat",
+      "home": "Vila Real FC CE",
+      "away": "Tirol CEFAT",
+      "league": "Rozgrywki niepotwierdzone",
+      "competition_category": {
+        "gender": "MEN",
+        "age_group": "SENIOR"
+      },
+      "date": "2026-11-30",
+      "kickoff_time": "2026-11-30T23:00:00+01:00",
+      "market": "BTTS_FT",
+      "stake": 10.0,
+      "odds": 1.73,
+      "odds_source": "Superbet",
+      "odds_market": "obie druzyny strzela obie druzyny strzela gola w meczu obie druzyny strzela obie druzyny strzela gola w meczu",
+      "odds_updated_at": null,
+      "bet_url": "https://superbet.pl/kursy/pilka-nozna/vila-real-fc-ce-vs-tirol-cefat-16145796?t=offer-prematch-102&mdt=o",
+      "analysis": {
+        "score": 57.8,
+        "metrics": {
+          "score_points": 57.8,
+          "model_probability": 0.5780346820809249,
+          "raw_model_probability": 0.5780346820809249,
+          "poisson_probability": 0.5780346820809249,
+          "sample_reliability": 0.0,
+          "market_quote_verified": true,
+          "market_implied_probability": 0.5780346820809249,
+          "value_edge": 0.0,
+          "stat_value_edge": 0.0,
+          "value_signal": false,
+          "form_points": 0.0,
+          "attack_defence_points": 0.0,
+          "balance_points": 0.0,
+          "value_points": 0.0,
+          "h2h_points": 0.0,
+          "home_btts_played": 0,
+          "away_btts_played": 0
+        },
+        "samples": {
+          "home": 0,
+          "away": 0,
+          "home_venue": 0,
+          "away_venue": 0
+        },
+        "method": "verified_market_only_no_team_history",
+        "league_folder": ""
+      },
+      "settled": false,
+      "risk_tier": "LOW_DAY",
+      "value_opportunity": false,
+      "counts_toward_daily_limit": true,
+      "delivery_status": "sent",
+      "pick_number": 3,
+      "telegram_batch_message": true,
+      "telegram_format_version": 2,
+      "telegram_message_id": 902,
+      "telegram_sent_at": "2026-11-30T21:39:35.041998+01:00",
+      "sent_at": "2026-11-30T21:39:35.041998+01:00",
+      "telegram_delivery_type": "single"
     }
   ],
   "reports_sent": [],
@@ -30504,6 +30567,69 @@
       "pick_number": 3,
       "telegram_batch_message": true,
       "telegram_format_version": 2
+    },
+    {
+      "key": "superbet:16145796:BTTS_FT",
+      "id": "superbet:16145796",
+      "slug": "vila-real-fc-ce-vs-tirol-cefat",
+      "home": "Vila Real FC CE",
+      "away": "Tirol CEFAT",
+      "league": "Rozgrywki niepotwierdzone",
+      "competition_category": {
+        "gender": "MEN",
+        "age_group": "SENIOR"
+      },
+      "date": "2026-11-30",
+      "kickoff_time": "2026-11-30T23:00:00+01:00",
+      "market": "BTTS_FT",
+      "stake": 10.0,
+      "odds": 1.73,
+      "odds_source": "Superbet",
+      "odds_market": "obie druzyny strzela obie druzyny strzela gola w meczu obie druzyny strzela obie druzyny strzela gola w meczu",
+      "odds_updated_at": null,
+      "bet_url": "https://superbet.pl/kursy/pilka-nozna/vila-real-fc-ce-vs-tirol-cefat-16145796?t=offer-prematch-102&mdt=o",
+      "analysis": {
+        "score": 57.8,
+        "metrics": {
+          "score_points": 57.8,
+          "model_probability": 0.5780346820809249,
+          "raw_model_probability": 0.5780346820809249,
+          "poisson_probability": 0.5780346820809249,
+          "sample_reliability": 0.0,
+          "market_quote_verified": true,
+          "market_implied_probability": 0.5780346820809249,
+          "value_edge": 0.0,
+          "stat_value_edge": 0.0,
+          "value_signal": false,
+          "form_points": 0.0,
+          "attack_defence_points": 0.0,
+          "balance_points": 0.0,
+          "value_points": 0.0,
+          "h2h_points": 0.0,
+          "home_btts_played": 0,
+          "away_btts_played": 0
+        },
+        "samples": {
+          "home": 0,
+          "away": 0,
+          "home_venue": 0,
+          "away_venue": 0
+        },
+        "method": "verified_market_only_no_team_history",
+        "league_folder": ""
+      },
+      "settled": false,
+      "risk_tier": "LOW_DAY",
+      "value_opportunity": false,
+      "counts_toward_daily_limit": true,
+      "delivery_status": "sent",
+      "pick_number": 3,
+      "telegram_batch_message": true,
+      "telegram_format_version": 2,
+      "telegram_message_id": 902,
+      "telegram_sent_at": "2026-11-30T21:39:35.041998+01:00",
+      "sent_at": "2026-11-30T21:39:35.041998+01:00",
+      "telegram_delivery_type": "single"
     }
   ],
   "team_history_cache": {},
