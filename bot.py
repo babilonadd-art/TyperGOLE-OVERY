@@ -7841,16 +7841,22 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
 
 
 def send_prematch_superbet_btts_picks(state):
-    """Scan and publish FT BTTS picks for today's Warsaw-local date only."""
+    """Scan today's remaining fixtures plus the next overnight window (00:00–05:59)."""
     current = now_local().astimezone(TZ)
     today = current.date()
-    # Zawsze tylko bieżąca data w Europe/Warsaw — nigdy jutro.
+    tomorrow = today + timedelta(days=1)
     print(
-        f"BTTS FT: skan wyłącznie meczów na dziś {today.isoformat()} "
-        f"(Europe/Warsaw); publikacja wyłącznie dubli, maks. {MAX_DAILY_BTTS_DOUBLES}/dzień.",
+        f"BTTS FT: skan dnia {today.isoformat()} oraz nocnego okna "
+        f"{tomorrow.isoformat()} 00:00–05:59 (Europe/Warsaw); "
+        f"publikacja wyłącznie dubli, maks. {MAX_DAILY_BTTS_DOUBLES}/dzień.",
         flush=True,
     )
+    # Today's remaining fixtures keep their own daily cap and date.
     _send_prematch_superbet_btts_picks_for_date(state, today, overnight_only=False)
+    # Include the overnight period after midnight as part of the night slate.
+    # These are explicitly tomorrow-dated fixtures, limited to 00:00–05:59;
+    # all other matches tomorrow remain excluded.
+    _send_prematch_superbet_btts_picks_for_date(state, tomorrow, overnight_only=True)
 
 
 def send_manual_archive_resend(state):
