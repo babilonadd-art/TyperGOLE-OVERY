@@ -7726,12 +7726,11 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     double_number_offset = len(sent_double_ids)
     remaining_doubles = max(0, MAX_DAILY_BTTS_DOUBLES - len(counted_double_ids))
     if remaining_doubles == 0:
-        print(f"BTTS DUBLE: limit {MAX_DAILY_BTTS_DOUBLES}/{MAX_DAILY_BTTS_DOUBLES} wykorzystany dla {day_key}.", flush=True)
-        for pick in batch_picks:
-            if pick.get("delivery_status") != "sent":
-                pick["delivery_status"] = "not_published_daily_double_limit"
-        save_state(state)
-        return
+        print(
+            f"BTTS DUBLE: limit {MAX_DAILY_BTTS_DOUBLES}/{MAX_DAILY_BTTS_DOUBLES} wykorzystany "
+            f"dla {day_key}; nadal sprawdzam osobny limit typów solo.",
+            flush=True,
+        )
 
     def double_quality(pick):
         metrics = (pick.get("analysis") or {}).get("metrics", {})
