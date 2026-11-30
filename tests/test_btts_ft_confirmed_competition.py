@@ -44,5 +44,13 @@ class ConfirmedCompetitionGuardTests(unittest.TestCase):
         )
 
 
+    def test_competition_gate_rejects_unconfirmed_labels(self):
+        for league in ("", "Unknown League", "Liga nieznana", "Rozgrywki niepotwierdzone"):
+            with self.subTest(league=league):
+                self.assertFalse(bot.btts_competition_is_confirmed(league))
+
+    def test_competition_gate_accepts_named_competition(self):
+        self.assertTrue(bot.btts_competition_is_confirmed("EFL Championship"))
+
 if __name__ == "__main__":
     unittest.main()
