@@ -7526,13 +7526,53 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
             odds=quote.get("odds"), one_x_two=one_x_two,
         )
         if not history_analysis:
-            history_rejected += 1
+            # Missing/failed team-history lookup is never a fixture rejection.
+            # Continue with explicitly neutral, non-historical metrics; do not
+            # invent team form or claim a statistical edge.
+            history_rejected += 0
+            try:
+                market_probability = 1.0 / float(quote.get("odds"))
+            except (TypeError, ValueError, ZeroDivisionError):
+                market_probability = 0.50
+            neutral_metrics = {
+                "score_points": 0.0,
+                "model_probability": market_probability,
+                "raw_model_probability": market_probability,
+                "poisson_probability": market_probability,
+                "sample_reliability": 0.0,
+                "value_edge": 0.0,
+                "stat_value_edge": 0.0,
+                "value_signal": False,
+                "form_points": 0.0,
+                "attack_defence_points": 0.0,
+                "balance_points": 0.0,
+                "value_points": 0.0,
+                "h2h_points": 0.0,
+                "home_btts_played": 0,
+                "away_btts_played": 0,
+                "home_scored_rate": 0.50,
+                "away_scored_rate": 0.50,
+                "home_venue_scored_rate": 0.50,
+                "away_venue_scored_rate": 0.50,
+                "home_venue_goals_for_avg": 1.20,
+                "away_venue_goals_for_avg": 1.20,
+                "home_clean_sheets": 0.25,
+                "away_clean_sheets": 0.25,
+                "expected_home_goals": 1.20,
+                "expected_away_goals": 1.20,
+            }
+            history_analysis = {
+                "score": 0.0,
+                "metrics": neutral_metrics,
+                "samples": {"home": 0, "away": 0, "home_venue": 0, "away_venue": 0},
+                "method": "market_only_neutral_no_history",
+                "league_folder": "",
+            }
             print(
-                f"BTTS FT: odrzut historyczny {item['home']} - {item['away']} "
-                "(brak wystarczających/powtarzalnych danych BTTS).",
+                f"BTTS FT: {item['home']} - {item['away']}: brak analizy historii; "
+                "mecz NIE jest odrzucany z tego powodu. Neutralny profil, bez fikcyjnych statystyk.",
                 flush=True,
             )
-            continue
         metrics = history_analysis.get("metrics", {})
         underdog_ok, underdog_assessment = btts_underdog_scoring_gate(one_x_two, metrics)
         metrics["underdog_scoring_assessment"] = underdog_assessment
