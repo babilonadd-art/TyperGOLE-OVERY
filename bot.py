@@ -8650,10 +8650,10 @@ def run_btts_ft():
     if not TELEGRAM_TOKEN or not CHAT_ID:
         raise RuntimeError("Brak TELEGRAM_BOT_TOKEN lub TELEGRAM_CHAT_ID w GitHub Secrets.")
     state = load_state()
-    try:
-        repair_today_btts_batch_team_highlight(state)
-    except Exception as exc:
-        print(f"BTTS FT format repair error: {type(exc).__name__}: {exc}", flush=True)
+    # Do not automatically republish old BTTS batches. The former repair routine
+    # sent a fresh Telegram message for the same picks on scheduled scans, including
+    # fixtures whose kickoff had already passed. Keep existing Telegram posts intact.
+    print("BTTS FT: automatyczne ponowne publikowanie starych list wyłączone.", flush=True)
     try:
         settle_picks(state, allowed_markets={BTTS_FT_MARKET})
     except Exception as exc:
