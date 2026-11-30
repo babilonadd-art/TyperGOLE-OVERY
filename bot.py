@@ -6275,9 +6275,11 @@ def btts_recent_form_analysis(home, away, kickoff, league="", odds=None, one_x_t
     except (TypeError, ValueError):
         return reject("brak prawidłowej daty rozpoczęcia")
 
-    # Standard football season window (July–June): never mix last season's
-    # results into the current-season sample for this fixture.
-    season_start = datetime(cutoff.year if cutoff.month >= 7 else cutoff.year - 1, 7, 1).date()
+    # Use a rolling 365-day window rather than hard-resetting history on 1 July.
+    # Many smaller leagues and reserve competitions have incomplete current-season
+    # coverage in the free sources; recent prior-season matches are a safer fallback
+    # than rejecting the fixture outright. The last-five form remains chronological.
+    season_start = cutoff - timedelta(days=365)
 
     def valid_result(row):
         try:
