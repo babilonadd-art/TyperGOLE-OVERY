@@ -1,6 +1,11 @@
 name: TyperGOLE-OVERY — Asian results database
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/refresh_asia_results.py"
+      - ".github/workflows/asia-results.yml"
   workflow_dispatch:
   schedule:
     - cron: "0 3,15 * * *" # 03:00 and 15:00 UTC
