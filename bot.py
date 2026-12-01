@@ -5839,47 +5839,78 @@ def btts_venue_fallback(overall, venue, minimum_venue_sample=2):
 
 
 def btts_probability_estimate(home_all, away_all, home_venue, away_venue):
-    """Blend venue, season, recent form and optional shot/corner evidence; shrink small samples."""
-    venue_rate = (home_venue["btts"] + away_venue["btts"]) / 2.0
-    season_rate = (home_all["btts"] + away_all["btts"]) / 2.0
-    home_recent = home_all["last5"] / max(1, home_all["last5_played"])
-    away_recent = away_all["last5"] / max(1, away_all["last5_played"])
+    """Conservative BTTS estimate with empirical-Bayes smoothing for small samples."""
+    def clamp(value, low=0.0, high=1.0):
+        return max(low, min(high, float(value)))
+
+    def beta_rate(rate, sample, prior_rate=0.50, prior_matches=8.0):
+        # A fixed prior prevents 1/1 or 0/1 samples from dominating the estimate.
+        n = max(0.0, float(sample or 0))
+        return (clamp(rate) * n + prior_rate * prior_matches) / (n + prior_matches)
+
+    venue_home_n = home_venue["played"]
+    venue_away_n = away_venue["played"]
+    season_home_n = home_all["played"]
+    season_away_n = away_all["played"]
+    venue_rate = (
+        beta_rate(home_venue["btts"], venue_home_n)
+        + beta_rate(away_venue["btts"], venue_away_n)
+    ) / 2.0
+    season_rate = (
+        beta_rate(home_all["btts"], season_home_n)
+        + beta_rate(away_all["btts"], season_away_n)
+    ) / 2.0
+    home_recent = beta_rate(
+        home_all["last5"] / max(1, home_all["last5_played"]),
+        home_all["last5_played"], prior_matches=3.0,
+    )
+    away_recent = beta_rate(
+        away_all["last5"] / max(1, away_all["last5_played"]),
+        away_all["last5_played"], prior_matches=3.0,
+    )
     recent_rate = (home_recent + away_recent) / 2.0
-    # Give recent goals a 60% weight while retaining 40% broader competition form.
-    home_attack = 0.40 * home_venue["goals_for_avg"] + 0.60 * home_all.get("last5_goals_for_avg", home_all["goals_for_avg"])
-    away_attack = 0.40 * away_venue["goals_for_avg"] + 0.60 * away_all.get("last5_goals_for_avg", away_all["goals_for_avg"])
-    home_defence = 0.40 * home_venue["goals_against_avg"] + 0.60 * home_all.get("last5_goals_against_avg", home_all["goals_against_avg"])
-    away_defence = 0.40 * away_venue["goals_against_avg"] + 0.60 * away_all.get("last5_goals_against_avg", away_all["goals_against_avg"])
+
+    def smoothed_goals(rate, sample, prior=1.20, prior_matches=5.0):
+        n = max(0.0, float(sample or 0))
+        return (max(0.0, float(rate or 0.0)) * n + prior * prior_matches) / (n + prior_matches)
+
+    # Venue-specific scoring/conceding rates are blended with recent overall
+    # form, but each rate is shrunk toward a conservative 1.20-goal prior.
+    home_attack = 0.40 * smoothed_goals(home_venue["goals_for_avg"], venue_home_n) + 0.60 * smoothed_goals(home_all.get("last5_goals_for_avg", home_all["goals_for_avg"]), home_all["last5_played"])
+    away_attack = 0.40 * smoothed_goals(away_venue["goals_for_avg"], venue_away_n) + 0.60 * smoothed_goals(away_all.get("last5_goals_for_avg", away_all["goals_for_avg"]), away_all["last5_played"])
+    home_defence = 0.40 * smoothed_goals(home_venue["goals_against_avg"], venue_home_n) + 0.60 * smoothed_goals(home_all.get("last5_goals_against_avg", home_all["goals_against_avg"]), home_all["last5_played"])
+    away_defence = 0.40 * smoothed_goals(away_venue["goals_against_avg"], venue_away_n) + 0.60 * smoothed_goals(away_all.get("last5_goals_against_avg", away_all["goals_against_avg"]), away_all["last5_played"])
     lambda_home = max(0.05, (home_attack + away_defence) / 2.0)
     lambda_away = max(0.05, (away_attack + home_defence) / 2.0)
     poisson_rate = (1.0 - math.exp(-lambda_home)) * (1.0 - math.exp(-lambda_away))
     raw_probability = 0.40 * venue_rate + 0.25 * season_rate + 0.20 * recent_rate + 0.15 * poisson_rate
 
-    overall_sample = min(home_all["played"], away_all["played"])
-    venue_sample = min(home_venue["played"], away_venue["played"])
+    overall_sample = min(season_home_n, season_away_n)
+    venue_sample = min(venue_home_n, venue_away_n)
     reliability = min(1.0, overall_sample / 8.0) * (0.75 + 0.25 * min(1.0, venue_sample / 5.0))
     probability = 0.50 + reliability * (raw_probability - 0.50)
 
-    # Optional attack-volume corroboration. Missing statistics are not zeros.
+    # Shot-volume data is only a tiny corroborating signal, never a substitute
+    # for goals and never allowed to move the estimate by more than 1.5 pp.
     shots_sample = min(home_all["shots_sample"], away_all["shots_sample"])
     shots_on_target_sample = min(home_all["shots_on_target_sample"], away_all["shots_on_target_sample"])
     corners_sample = min(home_all["corners_sample"], away_all["corners_sample"])
     activity_adjustment = 0.0
     if shots_sample >= 3:
         average_shots = (home_all["shots_avg"] + away_all["shots_avg"]) / 2.0
-        activity_adjustment += max(-0.006, min(0.006, (average_shots - 10.0) * 0.001))
+        activity_adjustment += max(-0.004, min(0.004, (average_shots - 10.0) * 0.0007))
     if shots_on_target_sample >= 3:
         average_sot = (home_all["shots_on_target_avg"] + away_all["shots_on_target_avg"]) / 2.0
-        activity_adjustment += max(-0.010, min(0.010, (average_sot - 3.0) * 0.004))
+        activity_adjustment += max(-0.007, min(0.007, (average_sot - 3.0) * 0.003))
     if corners_sample >= 3:
         average_corners = (home_all["corners_avg"] + away_all["corners_avg"]) / 2.0
-        activity_adjustment += max(-0.004, min(0.004, (average_corners - 4.5) * 0.001))
+        activity_adjustment += max(-0.003, min(0.003, (average_corners - 4.5) * 0.0007))
     activity_adjustment = max(-0.015, min(0.015, activity_adjustment))
-    probability += activity_adjustment
+    probability = clamp(probability + activity_adjustment, 0.01, 0.90)
 
     return {
-        "probability": max(0.01, min(0.90, probability)),
-        "raw_probability": max(0.01, min(0.90, raw_probability)),
+        "probability": probability,
+        "raw_probability": clamp(raw_probability, 0.01, 0.90),
         "poisson_probability": poisson_rate,
         "lambda_home": lambda_home,
         "lambda_away": lambda_away,
