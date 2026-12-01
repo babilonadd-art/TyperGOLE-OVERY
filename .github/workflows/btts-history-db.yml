@@ -1,0 +1,59 @@
+name: TyperGOLE-OVERY — BTTS SQLite history
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/btts_history_db.py"
+      - ".github/workflows/btts-history-db.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "20 3,15 * * *" # dwa odświeżenia dziennie UTC
+
+permissions:
+  contents: write
+
+concurrency:
+  group: typergole-btts-history-db
+  cancel-in-progress: false
+
+jobs:
+  refresh-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Build rolling BTTS SQLite history
+        run: python scripts/btts_history_db.py
+      - name: Verify SQLite integrity
+        run: |
+          python - <<'PY'
+          import sqlite3
+          db = sqlite3.connect("data/btts_history.sqlite3")
+          result = db.execute("PRAGMA integrity_check").fetchone()[0]
+          count = db.execute("SELECT COUNT(*) FROM matches").fetchone()[0]
+          print(f"SQLite integrity={result}; matches={count}")
+          assert result == "ok" and count > 0
+          PY
+      - name: Persist SQLite history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+users.noreply.github.com"
+          git add data/btts_history.sqlite3
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh local BTTS SQLite match history"
+            git pull --rebase --autostash origin main
+            git push origin HEAD:main
+          else
+            echo "BTTS SQLite history unchanged."
+          fi
