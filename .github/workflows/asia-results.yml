@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: typergole-asia-results
+  group: typergole-data-refresh
   cancel-in-progress: false
 
 jobs:
