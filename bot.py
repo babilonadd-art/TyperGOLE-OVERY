@@ -11,7 +11,7 @@ import os
 import re
 import time
 import unicodedata
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import zipfile
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -6152,7 +6152,7 @@ def asia_result_key(row):
     return "|".join((day, league, home, away))
 
 
-def persist_asia_results_database(source_rows, backfill_days=ASIA_RESULTS_BACKFILL_DAYS):
+def persist_asia_results_database(source_rows):
     """Persist a rolling Asian-football results history without replacing older rows."""
     cutoff = ASIA_RESULTS_BACKFILL_START
     try:
@@ -6245,8 +6245,8 @@ def load_asia_results_database():
 
 def refresh_asia_results_database():
     """Refresh public OpenFootball sources and persist the rolling Asian results database."""
-    rows = openfootball_text_results(openfootball_season_key())
-    return persist_asia_results_database(rows, ASIA_RESULTS_BACKFILL_DAYS)
+    rows = openfootball_text_results(openfootball_season_key(), force_refresh=True)
+    return persist_asia_results_database(rows)
 
 
 def openfootball_btts_results(force_refresh=False):
