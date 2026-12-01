@@ -6,6 +6,13 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+import sys
+
+# When executed as `python scripts/btts_history_db.py`, Python puts only
+# the scripts directory on sys.path. Add the repository root for `import bot`.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import bot
 
