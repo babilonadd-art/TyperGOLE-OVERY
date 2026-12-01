@@ -6115,6 +6115,131 @@ def openfootball_text_results(season):
     _OPENFOOTBALL_TEXT_CACHE = rows
     return rows
 
+
+ASIA_RESULTS_PATH = Path("data/asia_results.json")
+ASIA_RESULTS_BACKFILL_DAYS = 60
+
+
+def is_asian_openfootball_result(row):
+    folder = str(row.get("_folder") or "").casefold().replace("\\", "/")
+    return (
+        "openfootball:world:asia/" in folder
+        or "openfootball:world:middle-east/" in folder
+        or folder.startswith("asia/")
+        or folder.startswith("middle-east/")
+    )
+
+
+def asia_result_key(row):
+    try:
+        day = datetime.fromisoformat(str(row.get("date", ""))[:10]).date().isoformat()
+    except (TypeError, ValueError):
+        return None
+    home = normalized_team_name(row.get("home"))
+    away = normalized_team_name(row.get("away"))
+    league = re.sub(r"[^a-z0-9]+", "", str(row.get("league") or row.get("_league") or "").casefold())
+    if not day or not home or not away:
+        return None
+    return "|".join((day, league, home, away))
+
+
+def persist_asia_results_database(source_rows, backfill_days=ASIA_RESULTS_BACKFILL_DAYS):
+    """Persist a rolling Asian-football results history without replacing older rows."""
+    cutoff = now_local().date() - timedelta(days=int(backfill_days))
+    try:
+        stored = json.loads(ASIA_RESULTS_PATH.read_text(encoding="utf-8"))
+        if not isinstance(stored, dict):
+            stored = {}
+    except (OSError, ValueError, TypeError):
+        stored = {}
+
+    merged = {}
+    old_rows = stored.get("results", [])
+    for row in old_rows if isinstance(old_rows, list) else []:
+        if isinstance(row, dict):
+            key = asia_result_key(row)
+            if key:
+                merged[key] = row
+
+    added = updated = 0
+    for row in source_rows or []:
+        if not isinstance(row, dict) or not is_asian_openfootball_result(row):
+            continue
+        try:
+            played = datetime.fromisoformat(str(row.get("date", ""))[:10]).date()
+        except (TypeError, ValueError):
+            continue
+        if played < cutoff or played > now_local().date():
+            continue
+        key = asia_result_key(row)
+        if not key:
+            continue
+        previous = merged.get(key)
+        clean = {
+            "date": played.isoformat(),
+            "home": str(row.get("home") or "").strip(),
+            "away": str(row.get("away") or "").strip(),
+            "ft_home": as_int(row.get("ft_home")),
+            "ft_away": as_int(row.get("ft_away")),
+            "ht_home": as_int(row.get("ht_home")),
+            "ht_away": as_int(row.get("ht_away")),
+            "league": str(row.get("_league") or row.get("league") or "Azja — liga nieustalona"),
+            "source": str(row.get("_source") or row.get("source") or "OpenFootball"),
+            "source_path": str(row.get("_folder") or row.get("source_path") or ""),
+        }
+        if previous is None:
+            merged[key] = clean
+            added += 1
+        elif (previous.get("ft_home"), previous.get("ft_away")) != (clean["ft_home"], clean["ft_away"]):
+            merged[key] = clean
+            updated += 1
+
+    results = sorted(merged.values(), key=lambda item: (item.get("date", ""), item.get("league", ""), item.get("home", "")))
+    ASIA_RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema_version": 1,
+        "provider": "OpenFootball",
+        "license": "CC0-1.0",
+        "backfill_days": int(backfill_days),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "results_count": len(results),
+        "results": results,
+    }
+    tmp = ASIA_RESULTS_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(ASIA_RESULTS_PATH)
+    print(
+        f"AZJA: baza trwała {len(results)} wyników z ostatnich {backfill_days} dni "
+        f"(nowe: {added}, korekty: {updated}).",
+        flush=True,
+    )
+    return results
+
+
+def load_asia_results_database():
+    try:
+        payload = json.loads(ASIA_RESULTS_PATH.read_text(encoding="utf-8"))
+        rows = payload.get("results", []) if isinstance(payload, dict) else []
+        return [
+            {
+                "date": row.get("date"), "home": row.get("home"), "away": row.get("away"),
+                "ft_home": row.get("ft_home"), "ft_away": row.get("ft_away"),
+                "ht_home": row.get("ht_home"), "ht_away": row.get("ht_away"),
+                "_league": row.get("league"), "_folder": row.get("source_path"),
+                "_source": row.get("source") or "OpenFootball Asia database",
+            }
+            for row in rows if isinstance(row, dict)
+        ]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def refresh_asia_results_database():
+    """Refresh public OpenFootball sources and persist the rolling Asian results database."""
+    rows = openfootball_text_results(openfootball_season_key())
+    return persist_asia_results_database(rows, ASIA_RESULTS_BACKFILL_DAYS)
+
+
 def openfootball_btts_results(force_refresh=False):
     """Load CC0 OpenFootball match results for selected leagues; cache for 20h."""
     global _OPENFOOTBALL_CACHE
@@ -6338,8 +6463,12 @@ def btts_recent_form_analysis(home, away, kickoff, league="", odds=None, one_x_t
         try:
             json_history = openfootball_btts_results()
             text_history = openfootball_text_results(openfootball_season_key())
+            asia_history = load_asia_results_database()
+            if text_history:
+                persist_asia_results_database(text_history)
             merged_history = merge_openfootball_history(data.get("results", []), json_history)
-            _BTTS_ANALYSIS_RESULTS_CACHE = merge_openfootball_history(merged_history, text_history)
+            merged_history = merge_openfootball_history(merged_history, text_history)
+            _BTTS_ANALYSIS_RESULTS_CACHE = merge_openfootball_history(merged_history, asia_history)
             print(
                 f"BTTS: wspólna baza analizy gotowa ({len(_BTTS_ANALYSIS_RESULTS_CACHE)} wyników; "
                 f"Open Matchday={len(data.get('results', []))}, OpenFootball JSON={len(json_history)}, "
