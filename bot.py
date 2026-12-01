@@ -6075,7 +6075,7 @@ def openfootball_text_results(season, force_refresh=False):
                 if matching_season is None and (
                     path.lower().startswith(('asia/', 'middle-east/'))
                 ):
-                    year_match = re.search(r'(20\\d{2})', path)
+                    year_match = re.search(r'(20\d{2})', path)
                     if year_match and int(year_match.group(1)) >= 2025:
                         matching_season = year_match.group(1)
                 if matching_season:
