@@ -14891,7 +14891,7 @@
       "btts_double_leg_won": false,
       "btts_double_leg_score": "3-0",
       "btts_double_leg_period": "FT",
-      "btts_double_leg_ready_at": "2026-12-01T21:59:51.773893+01:00"
+      "btts_double_leg_ready_at": "2026-12-01T23:32:10.643063+01:00"
     },
     {
       "key": "superbet:16063478:BTTS_FT",
@@ -15267,7 +15267,12 @@
       "telegram_double_number": 2,
       "telegram_double_message_id": 908,
       "telegram_double_sent_at": "2026-12-01T00:45:10.234817+01:00",
-      "sent_at": "2026-12-01T00:45:10.234817+01:00"
+      "sent_at": "2026-12-01T00:45:10.234817+01:00",
+      "btts_double_leg_ready": true,
+      "btts_double_leg_won": false,
+      "btts_double_leg_score": "2-0",
+      "btts_double_leg_period": "FT",
+      "btts_double_leg_ready_at": "2026-12-01T23:32:11.090483+01:00"
     },
     {
       "key": "superbet:15968301:BTTS_FT",
@@ -15319,7 +15324,7 @@
         "method": "verified_market_only_no_team_history",
         "league_folder": ""
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "value_opportunity": false,
       "counts_toward_daily_limit": true,
@@ -15330,7 +15335,19 @@
       "telegram_double_number": 3,
       "telegram_double_message_id": 910,
       "telegram_double_sent_at": "2026-12-01T00:45:13.842338+01:00",
-      "sent_at": "2026-12-01T00:45:13.842338+01:00"
+      "sent_at": "2026-12-01T00:45:13.842338+01:00",
+      "btts_double_leg_ready": true,
+      "btts_double_leg_won": false,
+      "btts_double_leg_score": "0-2",
+      "btts_double_leg_period": "FT",
+      "btts_double_leg_ready_at": "2026-12-01T23:32:11.717792+01:00",
+      "won": false,
+      "settled_score": "0-2",
+      "settled_period": "FT",
+      "settled_at": "2026-12-01T23:32:15.504596+01:00",
+      "double_settlement_won": false,
+      "double_combined_odds": 2.4648,
+      "double_settlement_message_id": 917
     },
     {
       "key": "superbet:16092249:BTTS_FT",
@@ -15382,7 +15399,7 @@
         "method": "verified_market_only_no_team_history",
         "league_folder": ""
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "value_opportunity": false,
       "counts_toward_daily_limit": true,
@@ -15398,7 +15415,14 @@
       "btts_double_leg_won": true,
       "btts_double_leg_score": "2-1",
       "btts_double_leg_period": "FT",
-      "btts_double_leg_ready_at": "2026-12-01T21:59:58.783178+01:00"
+      "btts_double_leg_ready_at": "2026-12-01T23:32:12.171186+01:00",
+      "won": false,
+      "settled_score": "2-1",
+      "settled_period": "FT",
+      "settled_at": "2026-12-01T23:32:15.504596+01:00",
+      "double_settlement_won": false,
+      "double_combined_odds": 2.4648,
+      "double_settlement_message_id": 917
     },
     {
       "key": "superbet:15968304:BTTS_FT",
@@ -15524,7 +15548,12 @@
       "telegram_double_number": 4,
       "telegram_double_message_id": 912,
       "telegram_double_sent_at": "2026-12-01T00:45:17.463271+01:00",
-      "sent_at": "2026-12-01T00:45:17.463271+01:00"
+      "sent_at": "2026-12-01T00:45:17.463271+01:00",
+      "btts_double_leg_ready": true,
+      "btts_double_leg_won": false,
+      "btts_double_leg_score": "2-0",
+      "btts_double_leg_period": "FT",
+      "btts_double_leg_ready_at": "2026-12-01T23:32:13.807587+01:00"
     },
     {
       "key": "superbet:15661230:BTTS_FT",
@@ -15576,7 +15605,7 @@
         "method": "verified_market_only_no_team_history",
         "league_folder": ""
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "value_opportunity": false,
       "counts_toward_daily_limit": true,
@@ -15587,7 +15616,19 @@
       "telegram_double_number": 5,
       "telegram_double_message_id": 914,
       "telegram_double_sent_at": "2026-12-01T00:45:21.071178+01:00",
-      "sent_at": "2026-12-01T00:45:21.071178+01:00"
+      "sent_at": "2026-12-01T00:45:21.071178+01:00",
+      "btts_double_leg_ready": true,
+      "btts_double_leg_won": false,
+      "btts_double_leg_score": "1-0",
+      "btts_double_leg_period": "FT",
+      "btts_double_leg_ready_at": "2026-12-01T23:32:14.600941+01:00",
+      "won": false,
+      "settled_score": "1-0",
+      "settled_period": "FT",
+      "settled_at": "2026-12-01T23:32:15.882076+01:00",
+      "double_settlement_won": false,
+      "double_combined_odds": 2.5281,
+      "double_settlement_message_id": 918
     },
     {
       "key": "superbet:15968333:BTTS_FT",
@@ -15639,7 +15680,7 @@
         "method": "verified_market_only_no_team_history",
         "league_folder": ""
       },
-      "settled": false,
+      "settled": true,
       "risk_tier": "MAIN",
       "value_opportunity": false,
       "counts_toward_daily_limit": true,
@@ -15650,7 +15691,19 @@
       "telegram_double_number": 5,
       "telegram_double_message_id": 914,
       "telegram_double_sent_at": "2026-12-01T00:45:21.071178+01:00",
-      "sent_at": "2026-12-01T00:45:21.071178+01:00"
+      "sent_at": "2026-12-01T00:45:21.071178+01:00",
+      "btts_double_leg_ready": true,
+      "btts_double_leg_won": true,
+      "btts_double_leg_score": "1-2",
+      "btts_double_leg_period": "FT",
+      "btts_double_leg_ready_at": "2026-12-01T23:32:15.067906+01:00",
+      "won": false,
+      "settled_score": "1-2",
+      "settled_period": "FT",
+      "settled_at": "2026-12-01T23:32:15.882076+01:00",
+      "double_settlement_won": false,
+      "double_combined_odds": 2.5281,
+      "double_settlement_message_id": 918
     },
     {
       "key": "superbet:15885418:BTTS_FT",
