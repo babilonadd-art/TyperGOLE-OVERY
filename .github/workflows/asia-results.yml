@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "scripts/refresh_asia_results.py"
+      - "bot.py"
       - ".github/workflows/asia-results.yml"
   workflow_dispatch:
   schedule:
