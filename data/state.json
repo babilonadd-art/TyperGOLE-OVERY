@@ -14891,7 +14891,7 @@
       "btts_double_leg_won": false,
       "btts_double_leg_score": "3-0",
       "btts_double_leg_period": "FT",
-      "btts_double_leg_ready_at": "2026-12-01T19:53:14.487417+01:00"
+      "btts_double_leg_ready_at": "2026-12-01T21:59:51.773893+01:00"
     },
     {
       "key": "superbet:16063478:BTTS_FT",
@@ -15393,7 +15393,12 @@
       "telegram_double_number": 3,
       "telegram_double_message_id": 910,
       "telegram_double_sent_at": "2026-12-01T00:45:13.842338+01:00",
-      "sent_at": "2026-12-01T00:45:13.842338+01:00"
+      "sent_at": "2026-12-01T00:45:13.842338+01:00",
+      "btts_double_leg_ready": true,
+      "btts_double_leg_won": true,
+      "btts_double_leg_score": "2-1",
+      "btts_double_leg_period": "FT",
+      "btts_double_leg_ready_at": "2026-12-01T21:59:58.783178+01:00"
     },
     {
       "key": "superbet:15968304:BTTS_FT",
