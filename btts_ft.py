@@ -32,4 +32,9 @@ if __name__ == "__main__":
         bot.publish_manual_btts_doubles()
     else:
         install_confirmed_competition_guard()
+        try:
+            from scripts.btts_history_db import install as install_sqlite_history
+            install_sqlite_history()
+        except Exception as exc:
+            print(f"BTTS SQLite: warstwa lokalnej bazy niedostępna, kontynuuję dotychczasowym trybem: {type(exc).__name__}: {exc}", flush=True)
         bot.run_btts_ft()
