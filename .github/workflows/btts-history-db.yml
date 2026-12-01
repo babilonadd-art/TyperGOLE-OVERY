@@ -11,7 +11,7 @@ on:
       - ".github/workflows/btts-history-db.yml"
   workflow_dispatch:
   schedule:
-    - cron: "20 3,15 * * *" # dwa odświeżenia dziennie UTC
+    - cron: "20 3,15 * * *" # dwa odświeżenia dziennie UTC; po zmianach źródeł buduj ponownie
 
 permissions:
   contents: write
