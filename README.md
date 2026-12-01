@@ -23,8 +23,14 @@ Przedmeczowy Telegram bot dla rynku **BTTS — obie drużyny strzelą gola w ca�
 ## Rozliczanie
 Wynik końcowy jest pobierany z plików wynikowych Open Matchday. Typ jest rozliczany tylko wtedy, gdy znaleziony rekord zgadza się z drużynami i datą spotkania. Ponieważ dane są odświeżane raz dziennie, rozliczenie może pojawić się z opóźnieniem do kolejnej aktualizacji zbioru.
 
+## Własna baza BTTS (SQLite)
+- `data/btts_history.sqlite3` jest trwałą, lokalną bazą wyników BTTS, budowaną bezpłatnie z Open Matchday, OpenFootball oraz istniejącej bazy azjatyckiej.
+- GitHub Actions odświeża ją dwa razy dziennie (03:20 i 15:20 UTC), sprawdza integralność SQLite i zapisuje plik binarny z powrotem do repozytorium.
+- Skaner BTTS dołącza lokalną bazę do dotychczasowych źródeł; awaria źródła zewnętrznego nie kasuje zapisanej historii.
+- Baza jest uzupełniana, nie czyszczona przy nieudanym pobraniu.
+
 ## Harmonogram
-GitHub Actions skanuje terminarz co 5 minut i sprawdza nierozliczone typy.
+GitHub Actions skanuje terminarz co 10 minut i sprawdza nierozliczone typy. Baza BTTS jest odświeżana dwa razy dziennie.
 
 ## GitHub Secrets
 Wymagane są wyłącznie:
