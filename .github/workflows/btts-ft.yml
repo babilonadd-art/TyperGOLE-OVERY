@@ -56,14 +56,10 @@ jobs:
         if: github.event_name != 'schedule' && !(github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish manual BTTS doubles'))
         run: python -m unittest discover -s tests -p "test_*.py"
       - name: Verify local BTTS SQLite database
+        shell: bash
         run: |
           if [ -f data/btts_history.sqlite3 ]; then
-            python - <<'PY'
-            import sqlite3
-            db = sqlite3.connect("data/btts_history.sqlite3")
-            assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-            print("Local BTTS SQLite database OK")
-            PY
+            python -c "import sqlite3; db=sqlite3.connect('data/btts_history.sqlite3'); result=db.execute('PRAGMA integrity_check').fetchone()[0]; print('Local BTTS SQLite database:', result); assert result == 'ok'"
           else
             echo "SQLite history will be populated by the scheduled history workflow."
           fi
