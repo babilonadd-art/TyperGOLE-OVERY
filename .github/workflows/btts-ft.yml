@@ -49,12 +49,24 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Compile BTTS FT
-        run: python -m py_compile bot.py btts_ft.py
+        run: python -m py_compile bot.py btts_ft.py scripts/btts_history_db.py
       # Testy wykonujemy przy zmianach kodu i ręcznym Dry Run.
       # Nie uruchamiamy 90-sekundowego zestawu testów przed każdym skanem cron.
       - name: Run automated tests
         if: github.event_name != 'schedule' && !(github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish manual BTTS doubles'))
         run: python -m unittest discover -s tests -p "test_*.py"
+      - name: Verify local BTTS SQLite database
+        run: |
+          if [ -f data/btts_history.sqlite3 ]; then
+            python - <<'PY'
+            import sqlite3
+            db = sqlite3.connect("data/btts_history.sqlite3")
+            assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            print("Local BTTS SQLite database OK")
+            PY
+          else
+            echo "SQLite history will be populated by the scheduled history workflow."
+          fi
       - name: Scan and publish BTTS FT
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
         env:
