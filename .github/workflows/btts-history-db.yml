@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: typergole-btts-history-db
+  group: typergole-data-refresh
   cancel-in-progress: false
 
 jobs:
