@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "scripts/btts_history_db.py"
+      - "bot.py"
+      - "requirements.txt"
       - ".github/workflows/btts-history-db.yml"
   workflow_dispatch:
   schedule:
