@@ -6021,7 +6021,7 @@ def openfootball_text_match_rows(repo, path, raw_text, season):
     return rows
 
 
-def openfootball_text_results(season):
+def openfootball_text_results(season, force_refresh=False):
     """Load completed Football.TXT results across public OpenFootball repositories; cache for 20h."""
     global _OPENFOOTBALL_TEXT_CACHE
     if _OPENFOOTBALL_TEXT_CACHE is not None:
@@ -6035,7 +6035,7 @@ def openfootball_text_results(season):
         if fetched_at.tzinfo is None:
             fetched_at = fetched_at.replace(tzinfo=timezone.utc)
         age = (datetime.now(timezone.utc) - fetched_at.astimezone(timezone.utc)).total_seconds()
-        if cached.get("season") == season and age < 72000 and isinstance(cached.get("results"), list):
+        if not force_refresh and cached.get("season") == season and age < 72000 and isinstance(cached.get("results"), list):
             _OPENFOOTBALL_TEXT_CACHE = cached["results"]
             print(f"OpenFootball TXT: cache {len(_OPENFOOTBALL_TEXT_CACHE)} wyników, sezon {season}.", flush=True)
             return _OPENFOOTBALL_TEXT_CACHE
@@ -6069,6 +6069,15 @@ def openfootball_text_results(season):
                         and re.search(r'(^|[/_-])' + re.escape(target) + r'([/_-]|\\.)', path) is not None
                     )
                 ), None)
+                # Include historical Asian competitions from 2025 onward,
+                # even when their season filename does not match the current
+                # European season key (for example asia/japan/2025_jp1.txt).
+                if matching_season is None and (
+                    path.lower().startswith(('asia/', 'middle-east/'))
+                ):
+                    year_match = re.search(r'(20\\d{2})', path)
+                    if year_match and int(year_match.group(1)) >= 2025:
+                        matching_season = year_match.group(1)
                 if matching_season:
                     jobs.append((repo, path, matching_season))
         except Exception as exc:
@@ -6117,7 +6126,7 @@ def openfootball_text_results(season):
 
 
 ASIA_RESULTS_PATH = Path("data/asia_results.json")
-ASIA_RESULTS_BACKFILL_DAYS = 60
+ASIA_RESULTS_BACKFILL_START = date(2025, 1, 1)
 
 
 def is_asian_openfootball_result(row):
@@ -6145,7 +6154,7 @@ def asia_result_key(row):
 
 def persist_asia_results_database(source_rows, backfill_days=ASIA_RESULTS_BACKFILL_DAYS):
     """Persist a rolling Asian-football results history without replacing older rows."""
-    cutoff = now_local().date() - timedelta(days=int(backfill_days))
+    cutoff = ASIA_RESULTS_BACKFILL_START
     try:
         stored = json.loads(ASIA_RESULTS_PATH.read_text(encoding="utf-8"))
         if not isinstance(stored, dict):
@@ -6200,7 +6209,7 @@ def persist_asia_results_database(source_rows, backfill_days=ASIA_RESULTS_BACKFI
         "schema_version": 1,
         "provider": "OpenFootball",
         "license": "CC0-1.0",
-        "backfill_days": int(backfill_days),
+        "backfill_start": ASIA_RESULTS_BACKFILL_START.isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "results_count": len(results),
         "results": results,
@@ -6209,7 +6218,7 @@ def persist_asia_results_database(source_rows, backfill_days=ASIA_RESULTS_BACKFI
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(ASIA_RESULTS_PATH)
     print(
-        f"AZJA: baza trwała {len(results)} wyników z ostatnich {backfill_days} dni "
+        f"AZJA: baza trwała {len(results)} wyników od {ASIA_RESULTS_BACKFILL_START.isoformat()} "
         f"(nowe: {added}, korekty: {updated}).",
         flush=True,
     )
