@@ -4086,6 +4086,10 @@ def finalize_btts_double_settlements(state):
             continue
         if pick.get("settled") or pick.get("delivery_status", "sent") != "sent":
             continue
+        # A double settlement is one-shot. "sending" is persisted before the
+        # Telegram request so a timeout/restarted workflow cannot post it again.
+        if pick.get("double_settlement_status") in {"sending", "sent"}:
+            continue
         groups.setdefault(str(pick["telegram_double_message_id"]), []).append(pick)
 
     for message_id, legs in groups.items():
@@ -4140,10 +4144,17 @@ def finalize_btts_double_settlements(state):
                 f"{result_text}\n\n" + "\n".join(details) +
                 f"\n\nKurs łączny: {combined_odds:.2f}{financial}"
             )
+            # Persist the one-shot claim BEFORE contacting Telegram. If the
+            # request outcome is ambiguous, prefer no duplicate over auto-resending.
+            for leg in legs:
+                leg["double_settlement_status"] = "sending"
+                leg["double_settlement_attempted_at"] = now_local().isoformat()
+            save_state(state)
             response = telegram_reply(message, reply_to_message_id=int(message_id))
             telegram_result = response.get("result", {}) if isinstance(response, dict) else {}
             settled_at = now_local().isoformat()
             for leg in legs:
+                leg["double_settlement_status"] = "sent"
                 leg["settled"] = True
                 leg["won"] = double_won
                 leg["settled_score"] = leg.get("btts_double_leg_score")
@@ -4355,6 +4366,8 @@ def send_daily_btts_closers(state):
     today_key = now_local().date().isoformat()
     forced_close = set(state.get("daily_btts_force_close", []))
     closed = set(state.get("daily_btts_closers_sent", []))
+    # Also suppress retries after an ambiguous Telegram response.
+    started = set(state.get("daily_btts_closers_started", []))
     by_day = {}
     for pick in state.get("picks", []):
         if (pick.get("market") != BTTS_FT_MARKET
@@ -4362,7 +4375,8 @@ def send_daily_btts_closers(state):
                 or pick.get("exclude_from_settlement")):
             continue
         day_key = str(pick.get("date") or "")[:10]
-        if not day_key or (day_key >= today_key and day_key not in forced_close) or day_key in closed:
+        if (not day_key or (day_key >= today_key and day_key not in forced_close)
+                or day_key in closed or day_key in started):
             continue
         by_day.setdefault(day_key, []).append(pick)
 
@@ -4380,6 +4394,8 @@ def send_daily_btts_closers(state):
             )
             continue
         try:
+            state.setdefault("daily_btts_closers_started", []).append(day_key)
+            save_state(state)
             response = telegram_daily_btts_closer(day_key, picks)
             result = response.get("result", {}) if isinstance(response, dict) else {}
             if isinstance(result, list):
