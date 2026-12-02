@@ -51,6 +51,39 @@ class BttsTelegramMessageTests(unittest.TestCase):
         self.assertIn("⚽ BTTS TAK (CAŁY MECZ)  |  Kurs: <b>2.65</b>", message)
         self.assertNotIn("\\n", message)
 
+class BttsSettlementRetryTests(unittest.TestCase):
+    def test_confirmed_double_leg_is_not_checked_again(self):
+        pick = {
+            "market": bot.BTTS_FT_MARKET,
+            "date": "2026-12-01",
+            "kickoff_time": "2026-12-01T20:00:00+01:00",
+            "btts_double_leg_ready": True,
+        }
+        now = datetime.fromisoformat("2026-12-02T16:00:00+01:00")
+        self.assertFalse(bot.btts_ft_settlement_retry_due(pick, now))
+
+    def test_yesterday_pending_leg_is_retried_at_most_hourly(self):
+        pick = {
+            "market": bot.BTTS_FT_MARKET,
+            "date": "2026-12-01",
+            "kickoff_time": "2026-12-01T20:00:00+01:00",
+            "settlement_last_checked_at": "2026-12-02T15:30:00+01:00",
+        }
+        now = datetime.fromisoformat("2026-12-02T16:00:00+01:00")
+        self.assertFalse(bot.btts_ft_settlement_retry_due(pick, now))
+        later = datetime.fromisoformat("2026-12-02T16:31:00+01:00")
+        self.assertTrue(bot.btts_ft_settlement_retry_due(pick, later))
+
+    def test_pick_older_than_yesterday_is_not_retried(self):
+        pick = {
+            "market": bot.BTTS_FT_MARKET,
+            "date": "2026-11-30",
+            "kickoff_time": "2026-11-30T20:00:00+01:00",
+        }
+        now = datetime.fromisoformat("2026-12-02T16:00:00+01:00")
+        self.assertFalse(bot.btts_ft_settlement_retry_due(pick, now))
+
+
 class BttsFirstHalfSettlementTests(unittest.TestCase):
     def test_pick_local_date_uses_warsaw_kickoff_date(self):
         pick = {"kickoff_time": "2026-11-08T00:30:00+01:00", "date": "2026-11-07"}
