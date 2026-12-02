@@ -7803,36 +7803,6 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
                 event_id, detail = future.result()
                 event_details[str(event_id)] = detail
             except Exception as exc:
-                print(f"BTTS DRY DIAG: błąd pobierania rynku event_id={item['event_id']}: {type(exc).__name__}: {exc}", flush=True)
-
-    eligible = []
-    market_quotes_in_range = 0
-    history_rejected = 0
-    for item in shortlist:
-        detail = event_details.get(item["event_id"])
-        if not detail:
-            print(f"BTTS DRY DIAG: odrzut {item['home']} - {item['away']}: brak szczegółów rynku Superbet.", flush=True)
-            continue
-        quote = extract_superbet_btts_full_time(detail)
-        if not quote:
-            print(f"BTTS DRY DIAG: odrzut {item['home']} - {item['away']}: brak rynku BTTS TAK FT.", flush=True)
-            continue
-        if not btts_prematch_odds_gate(quote):
-            print(f"BTTS DRY DIAG: odrzut {item['home']} - {item['away']}: kurs {quote.get('odds')} poza zakresem 1.55–2.40.", flush=True)
-            continue
-        market_quotes_in_range += 1
-    event_details = {}
-    def fetch_detail(item):
-        return item["event_id"], superbet_event_detail(item["event_id"], probe_subscription=False)
-
-    print(f"Superbet BTTS FT: sprawdzam rynki dla {len(shortlist)} spotkań równolegle.", flush=True)
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        futures = [executor.submit(fetch_detail, item) for item in shortlist]
-        for future in as_completed(futures):
-            try:
-                event_id, detail = future.result()
-                event_details[str(event_id)] = detail
-            except Exception as exc:
                 print(f"BTTS DRY DIAG: błąd pobierania rynku: {type(exc).__name__}: {exc}", flush=True)
 
     eligible = []
@@ -7963,14 +7933,14 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
     for candidate in eligible:
         if sent_count + len(batch_picks) >= MAX_DAILY_BTTS_FT_PICKS:
             break
-        final_detail = None
-        try:
-            final_detail = superbet_event_detail(candidate["event_id"], probe_subscription=False)
-            final_quote = extract_superbet_btts_full_time(final_detail)
-            final_1x2 = extract_superbet_1x2_full_time(final_detail)
-        except Exception as exc:
-            print(f"Końcowa kontrola Superbet BTTS FT nieudana: {type(exc).__name__}: {exc}", flush=True)
+        # Reuse the verified event detail fetched in the parallel market pass.
+        # A second serial request per candidate made the scan needlessly slow.
+        final_detail = event_details.get(candidate["event_id"])
+        if not final_detail:
+            print(f"Końcowa kontrola Superbet BTTS FT: brak pobranych danych dla {candidate['home']} - {candidate['away']}.", flush=True)
             continue
+        final_quote = extract_superbet_btts_full_time(final_detail)
+        final_1x2 = extract_superbet_1x2_full_time(final_detail)
         if (not final_quote or not btts_prematch_odds_gate(final_quote)
                 or abs(float(final_quote["odds"]) - float(candidate["quote"]["odds"])) > 0.005):
             print(f"Superbet BTTS FT: kurs zmienił się lub rynek zniknął — pomijam {candidate['home']} - {candidate['away']}.", flush=True)
