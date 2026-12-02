@@ -15785,7 +15785,15 @@
       "telegram_double_number": 1,
       "telegram_double_message_id": 916,
       "telegram_double_sent_at": "2026-12-01T00:45:25.255780+01:00",
-      "sent_at": "2026-12-01T00:45:25.255780+01:00"
+      "sent_at": "2026-12-01T00:45:25.255780+01:00",
+      "settlement_last_checked_at": "2026-12-03T00:24:46.143903+01:00",
+      "btts_double_leg_ready": true,
+      "btts_double_leg_won": false,
+      "btts_double_leg_score": "0-1",
+      "btts_double_leg_period": "FT",
+      "btts_double_leg_ready_at": "2026-12-03T00:24:46.313432+01:00",
+      "double_settlement_status": "sending",
+      "double_settlement_attempted_at": "2026-12-03T00:24:46.499674+01:00"
     },
     {
       "key": "superbet:16039275:BTTS_FT",
@@ -15848,7 +15856,15 @@
       "telegram_double_number": 1,
       "telegram_double_message_id": 916,
       "telegram_double_sent_at": "2026-12-01T00:45:25.255780+01:00",
-      "sent_at": "2026-12-01T00:45:25.255780+01:00"
+      "sent_at": "2026-12-01T00:45:25.255780+01:00",
+      "settlement_last_checked_at": "2026-12-03T00:24:46.339276+01:00",
+      "btts_double_leg_ready": true,
+      "btts_double_leg_won": true,
+      "btts_double_leg_score": "4-1",
+      "btts_double_leg_period": "FT",
+      "btts_double_leg_ready_at": "2026-12-03T00:24:46.474106+01:00",
+      "double_settlement_status": "sending",
+      "double_settlement_attempted_at": "2026-12-03T00:24:46.499689+01:00"
     },
     {
       "key": "superbet:16039276:BTTS_FT",
