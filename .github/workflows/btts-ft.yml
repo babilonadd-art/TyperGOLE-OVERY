@@ -19,7 +19,7 @@ on:
         type: boolean
         default: true
   schedule:
-    - cron: "*/10 * * * *" # skan co 10 minut; data meczów liczona w Europe/Warsaw
+    - cron: "*/30 * * * *" # skan co 30 minut; nie uruchamiaj kolejnego skanu co 10 minut
 
 permissions:
   contents: write
@@ -28,12 +28,12 @@ permissions:
 # Zapobiega równoległemu wysłaniu tego samego dubla ze starego stanu data/state.json.
 concurrency:
   group: typergole-btts-ft
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   btts-ft:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 12
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
