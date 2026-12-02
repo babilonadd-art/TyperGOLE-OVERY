@@ -7761,7 +7761,7 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         return item["event_id"], superbet_event_detail(item["event_id"], probe_subscription=False)
 
     print(f"Superbet BTTS FT: sprawdzam rynki dla {len(shortlist)} spotkań równolegle.", flush=True)
-    with ThreadPoolExecutor(max_workers=24) as executor:
+    with ThreadPoolExecutor(max_workers=8) as executor:
         futures = [executor.submit(fetch_detail, item) for item in shortlist]
         for future in as_completed(futures):
             try:
@@ -7786,65 +7786,72 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
             print(f"BTTS DRY DIAG: odrzut {item['home']} - {item['away']}: kurs {quote.get('odds')} poza zakresem 1.55–2.40.", flush=True)
             continue
         market_quotes_in_range += 1
-        # User-requested model: NO team history, H2H, form, or historical
-        # underdog scoring analysis. Use only a verified standalone Superbet
-        # BTTS FT YES price. This is a market-implied probability, not an
-        # independently verified statistical prediction.
-        one_x_two = None
-        try:
+    event_details = {}
+    def fetch_detail(item):
+        return item["event_id"], superbet_event_detail(item["event_id"], probe_subscription=False)
+
+    print(f"Superbet BTTS FT: sprawdzam rynki dla {len(shortlist)} spotkań równolegle.", flush=True)
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        futures = [executor.submit(fetch_detail, item) for item in shortlist]
+        for future in as_completed(futures):
+            try:
+                event_id, detail = future.result()
+                event_details[str(event_id)] = detail
+            except Exception as exc:
+                print(f"BTTS DRY DIAG: błąd pobierania rynku: {type(exc).__name__}: {exc}", flush=True)
+
+    eligible = []
+    market_quotes_in_range = 0
+    history_rejected = 0
+    for item in shortlist:
+        detail = event_details.get(item["event_id"])
+        if not detail:
+            print(f"BTTS DRY DIAG: odrzut {item['home']} - {item['away']}: brak szczegółów rynku Superbet.", flush=True)
+            continue
+        quote = extract_superbet_btts_full_time(detail)
+        if not quote:
+            print(f"BTTS DRY DIAG: odrzut {item['home']} - {item['away']}: brak rynku BTTS TAK FT.", flush=True)
+            continue
+        if not btts_prematch_odds_gate(quote):
+            print(f"BTTS DRY DIAG: odrzut {item['home']} - {item['away']}: kurs {quote.get('odds')} poza zakresem 1.60–2.40.", flush=True)
+            continue
+        market_quotes_in_range += 1
+        one_x_two = extract_superbet_1x2_full_time(detail)
+        # Kurs 1X2 jest kryterium punktowym, a nie twardym filtrem.
+        # Brak danych 1X2 oznacza 0 punktów w tym kryterium.
+        history_analysis = btts_recent_form_analysis(
+            item["home"], item["away"], item["kickoff"],
+            league=item.get("analysis_league", item["league"]),
+            odds=quote.get("odds"), one_x_two=one_x_two,
+        )
+        if not history_analysis:
+            # Brak H2H lub małej próbki nie blokuje meczu. Gdy nie ma danych
+            # formy z bieżącego sezonu, zachowujemy zweryfikowany kurs jako
+            # neutralną ocenę rynkową; nie udajemy analizy statystycznej.
             market_odds = float(quote.get("odds"))
             market_probability = 1.0 / market_odds
-        except (TypeError, ValueError, ZeroDivisionError):
+            market_score = round(market_probability * 100.0, 1)
+            market_metrics = {
+                "score_points": market_score, "model_probability": market_probability,
+                "raw_model_probability": market_probability, "poisson_probability": market_probability,
+                "sample_reliability": 0.0, "market_quote_verified": True,
+                "market_implied_probability": market_probability, "value_edge": 0.0,
+                "stat_value_edge": 0.0, "value_signal": False, "form_points": 0.0,
+                "attack_defence_points": 0.0, "balance_points": 0.0, "value_points": 0.0,
+                "h2h_points": 0.0, "home_btts_played": 0, "away_btts_played": 0,
+            }
+            history_analysis = {
+                "score": market_score, "metrics": market_metrics,
+                "samples": {"home": 0, "away": 0, "home_venue": 0, "away_venue": 0},
+                "method": "verified_market_fallback_no_history_block",
+                "league_folder": "",
+            }
             print(
-                f"BTTS FT: odrzut {item['home']} - {item['away']}: "
-                "nieprawidłowy kurs BTTS do wyliczenia prawdopodobieństwa rynkowego.",
+                f"BTTS FT: brak wystarczającej próbki dla {item['home']} - {item['away']}; "
+                "H2H nie blokuje meczu, zastosowano neutralny fallback rynkowy.",
                 flush=True,
             )
-            continue
-        market_score = round(market_probability * 100.0, 1)
-        market_metrics = {
-            "score_points": market_score,
-            "model_probability": market_probability,
-            "raw_model_probability": market_probability,
-            "poisson_probability": market_probability,
-            "sample_reliability": 0.0,
-            "market_quote_verified": True,
-            "market_implied_probability": market_probability,
-            "value_edge": 0.0,
-            "stat_value_edge": 0.0,
-            "value_signal": False,
-            "form_points": 0.0,
-            "attack_defence_points": 0.0,
-            "balance_points": 0.0,
-            "value_points": 0.0,
-            "h2h_points": 0.0,
-            "home_btts_played": 0,
-            "away_btts_played": 0,
-        }
-        history_analysis = {
-            "score": market_score,
-            "metrics": market_metrics,
-            "samples": {"home": 0, "away": 0, "home_venue": 0, "away_venue": 0},
-            "method": "verified_market_only_no_team_history",
-            "league_folder": "",
-        }
-        metrics = market_metrics
-        print(
-            f"BTTS FT MARKET-ONLY: {item['home']} - {item['away']}: "
-            f"kurs Superbet={market_odds:.2f}, implied P={market_probability:.1%}; "
-            "bez formy, H2H i historii drużyn.",
-            flush=True,
-        )
-        # VALUE is an additional label only: it must never filter ordinary BTTS FT picks.
-        if not bool(metrics.get("value_signal")):
-            print(
-                f"BTTS FT bez okazji kursowej: {item['home']} - {item['away']}; "
-                f"model={float(metrics.get('model_probability') or 0):.1%}, "
-                f"kurs={float(quote.get('odds') or 0):.2f}, "
-                f"edge={float(metrics.get('value_edge') or 0):+.1%}, "
-                f"wiarygodność={float(metrics.get('sample_reliability') or 0):.2f}.",
-                flush=True,
-            )
+        metrics = history_analysis.get("metrics", {})
         print(
             f"BTTS FT OCENA: {item['home']} - {item['away']}: "
             f"{metrics.get('score_points', 0)}/100 "
