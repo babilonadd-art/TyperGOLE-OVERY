@@ -8031,7 +8031,10 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         # For legacy/statistical records retain the stricter sample-based gate.
         market_only = (
             (pick.get("analysis") or {}).get("method")
-            == "verified_market_only_no_team_history"
+            in {
+                "verified_market_only_no_team_history",
+                "verified_market_fallback_no_history_block",
+            }
         )
         if market_only:
             passed = (
