@@ -3592,6 +3592,35 @@ def kickoff_reached_for_settlement(pick, now=None):
     return current.astimezone(TZ) >= kickoff
 
 
+def btts_ft_settlement_retry_due(pick, now=None):
+    """Avoid repeatedly rechecking yesterday's BTTS legs; confirmed legs are immutable."""
+    if not isinstance(pick, dict) or pick.get("settled") or pick.get("btts_double_leg_ready"):
+        return False
+    current = now or now_local()
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=TZ)
+    fixture_day = pick_local_date(pick)
+    if fixture_day is None:
+        return False
+    today = current.astimezone(TZ).date()
+    # Do not revive stale tips from older days; yesterday remains eligible for reconciliation.
+    if fixture_day < today - timedelta(days=1):
+        return False
+    if fixture_day == today:
+        return True
+    last_checked = pick.get("settlement_last_checked_at")
+    if last_checked:
+        try:
+            checked = datetime.fromisoformat(str(last_checked).replace("Z", "+00:00"))
+            if checked.tzinfo is None:
+                checked = checked.replace(tzinfo=TZ)
+            if current.astimezone(TZ) - checked.astimezone(TZ) < timedelta(hours=1):
+                return False
+        except (TypeError, ValueError):
+            pass
+    return True
+
+
 def settle_picks(state, allowed_markets=None):
     # Migrate legacy per-fixture BTTS settlements to coupon legs so they can be
     # consolidated into exactly one result per originally published double.
@@ -3658,6 +3687,13 @@ def settle_picks(state, allowed_markets=None):
             continue
         if pick.get("settled"):
             continue
+        if pick.get("market") == BTTS_FT_MARKET:
+            if not btts_ft_settlement_retry_due(pick):
+                continue
+            # A yesterday leg is retried at most once per hour, not every 10-minute scan.
+            if fixture_day < settlement_day:
+                pick["settlement_last_checked_at"] = now_local().isoformat()
+                save_state(state)
         # BTTS FT is published as a two-leg poster; reply to that shared post.
         reply_target_id = (
             pick.get("telegram_double_message_id")
