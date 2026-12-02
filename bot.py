@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 import json
 import math
 import os
+import subprocess
 import re
 import time
 import unicodedata
@@ -103,6 +104,24 @@ def load_state():
 def save_state(state):
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def persist_state_checkpoint(state, reason):
+    """Durably commit BTTS notification locks before sending Telegram messages."""
+    save_state(state)
+    if os.getenv("GITHUB_ACTIONS", "").lower() != "true":
+        return
+    subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+    subprocess.run(["git", "config", "user.email", "41898282+users.noreply.github.com"], check=True)
+    subprocess.run(["git", "add", str(STATE_PATH)], check=True)
+    staged = subprocess.run(["git", "diff", "--cached", "--quiet"])
+    if staged.returncode == 0:
+        return
+    if staged.returncode != 1:
+        raise RuntimeError("Nie udało się sprawdzić zmian stanu BTTS.")
+    subprocess.run(["git", "commit", "-m", f"Persist BTTS notification lock: {reason}"], check=True)
+    subprocess.run(["git", "pull", "--rebase", "--autostash", "origin", "main"], check=True)
+    subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
 
 
 
@@ -4149,7 +4168,7 @@ def finalize_btts_double_settlements(state):
             for leg in legs:
                 leg["double_settlement_status"] = "sending"
                 leg["double_settlement_attempted_at"] = now_local().isoformat()
-            save_state(state)
+            persist_state_checkpoint(state, f"double-{message_id}-sending")
             response = telegram_reply(message, reply_to_message_id=int(message_id))
             telegram_result = response.get("result", {}) if isinstance(response, dict) else {}
             settled_at = now_local().isoformat()
@@ -4395,7 +4414,7 @@ def send_daily_btts_closers(state):
             continue
         try:
             state.setdefault("daily_btts_closers_started", []).append(day_key)
-            save_state(state)
+            persist_state_checkpoint(state, f"daily-closer-{day_key}-sending")
             response = telegram_daily_btts_closer(day_key, picks)
             result = response.get("result", {}) if isinstance(response, dict) else {}
             if isinstance(result, list):
