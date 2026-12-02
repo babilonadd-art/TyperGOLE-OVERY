@@ -7323,11 +7323,17 @@ def render_btts_double_graphic(pair):
         # Keep the original red divider and its right-hand odds column untouched.
         left_x1, left_x2 = x1 + 22, divider_x - 12
 
-        # One compact header line, exactly in the requested order: league then time.
-        header = f"{league} {kickoff.strftime('%H:%M')}"
+        # Keep league and kickoff in separate parts of the original header row.
+        # This prevents long league names from shrinking to unreadable 7px text.
+        header_y1, header_y2 = y1 + 7, y1 + 34
+        league_right = left_x2 - 104
         draw_fit(
-            (left_x1 + 2, y1 + 7, left_x2 - 2, y1 + 34),
-            header, 16, 7, (235, 235, 235), align="left",
+            (left_x1 + 2, header_y1, league_right, header_y2),
+            league, 20, 10, (235, 235, 235), align="left",
+        )
+        draw_fit(
+            (league_right + 4, header_y1, left_x2 - 2, header_y2),
+            kickoff.strftime('%H:%M'), 18, 13, (255, 215, 0),
         )
 
         # Both real team names stay on one horizontal line under the header.
