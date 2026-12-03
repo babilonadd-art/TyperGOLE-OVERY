@@ -52,6 +52,7 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, serviceKey);
   const { error } = await admin.auth.admin.inviteUserByEmail(email, {
     redirectTo: "pl.bttsduble://login-callback/",
+    data: { must_set_password: true },
   });
   if (error) return new Response(JSON.stringify({ error: error.message }), {
     status: 400, headers: { ...cors, "Content-Type": "application/json" },
