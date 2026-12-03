@@ -64,8 +64,64 @@ class AuthGate extends StatelessWidget {
     stream: Supabase.instance.client.auth.onAuthStateChange,
     builder: (context, snapshot) {
       final session = Supabase.instance.client.auth.currentSession;
-      return session == null ? const LoginPage() : const Dashboard();
+      final user = Supabase.instance.client.auth.currentUser;
+      final mustSetPassword = user?.userMetadata?['must_set_password'] == true;
+      return session == null ? const LoginPage() : (mustSetPassword ? const SetPasswordPage() : const Dashboard());
     },
+  );
+}
+
+class SetPasswordPage extends StatefulWidget {
+  const SetPasswordPage({super.key});
+  @override
+  State<SetPasswordPage> createState() => _SetPasswordPageState();
+}
+class _SetPasswordPageState extends State<SetPasswordPage> {
+  final password = TextEditingController();
+  final confirm = TextEditingController();
+  String? message;
+  bool busy = false;
+  Future<void> savePassword() async {
+    if (password.text.length < 8) { setState(() => message = 'Hasło musi mieć co najmniej 8 znaków.'); return; }
+    if (password.text != confirm.text) { setState(() => message = 'Hasła nie są identyczne.'); return; }
+    setState(() { busy = true; message = null; });
+    try {
+      await Supabase.instance.client.auth.updateUser(UserAttributes(
+        password: password.text,
+        data: {'must_set_password': false},
+      ));
+    } on AuthException catch (e) {
+      setState(() => message = e.message);
+    } catch (_) {
+      setState(() => message = 'Nie udało się ustawić hasła. Spróbuj ponownie.');
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+  @override
+  void dispose() { password.dispose(); confirm.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: bg,
+    body: SafeArea(child: Center(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('🐂', style: TextStyle(fontSize: 54)),
+        const SizedBox(height: 10),
+        const Text('USTAW HASŁO', style: TextStyle(color: red, fontSize: 23, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        const Text('To jednorazowy krok po otrzymaniu zaproszenia.', style: TextStyle(color: Colors.white60), textAlign: TextAlign.center),
+        const SizedBox(height: 24),
+        TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Nowe hasło', filled: true, fillColor: panel, border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        TextField(controller: confirm, obscureText: true, decoration: const InputDecoration(labelText: 'Powtórz hasło', filled: true, fillColor: panel, border: OutlineInputBorder())),
+        if (message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message!, style: const TextStyle(color: Colors.orangeAccent))),
+        const SizedBox(height: 18),
+        SizedBox(width: double.infinity, child: ElevatedButton(
+          onPressed: busy ? null : savePassword,
+          style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+          child: Text(busy ? 'ZAPISYWANIE…' : 'USTAW HASŁO'),
+        )),
+      ]),
+    ))),
   );
 }
 
