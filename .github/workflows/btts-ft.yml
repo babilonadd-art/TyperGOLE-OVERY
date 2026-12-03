@@ -28,12 +28,12 @@ permissions:
 # Zapobiega równoległemu wysłaniu tego samego dubla ze starego stanu data/state.json.
 concurrency:
   group: typergole-btts-ft
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   btts-ft:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 28
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
