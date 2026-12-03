@@ -83,6 +83,23 @@ jobs:
           path: btts_dry_run.log
           if-no-files-found: warn
           retention-days: 7
+      - name: Publish private mobile feed to Supabase
+        if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) || github.event_name == 'push')
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Private mobile feed skipped: Supabase GitHub secrets are not configured yet."
+            exit 0
+          fi
+          python scripts/publish_mobile_feed.py
+          curl --fail --silent --show-error --request POST "$SUPABASE_URL/rest/v1/mobile_feed?on_conflict=id" \
+            --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Content-Type: application/json" \
+            --header "Prefer: resolution=merge-duplicates,return=minimal" \
+            --data-binary @data/mobile_feed_row.json
       - name: Persist BTTS history
         if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) || github.event_name == 'push')
         run: |
