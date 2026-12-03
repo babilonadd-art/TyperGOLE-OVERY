@@ -83,13 +83,16 @@ jobs:
           path: btts_dry_run.log
           if-no-files-found: warn
           retention-days: 7
-      - name: Persist BTTS history
+      - name: Export safe BTTS mobile feed
+        if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) || github.event_name == 'push')
+        run: python scripts/publish_mobile_feed.py
+      - name: Persist BTTS history and mobile feed
         if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) || github.event_name == 'push')
         run: |
           if [ -f data/state.json ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+users.noreply.github.com"
-            git add data/state.json
+            git add data/state.json mobile_app/public/btts.json
             if ! git diff --cached --quiet; then
               git commit -m "Persist BTTS FT picks and settlement state"
               git pull --rebase --autostash origin main
