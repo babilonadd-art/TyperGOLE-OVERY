@@ -34,11 +34,11 @@ jobs:
           cp mobile_app/main.dart mobile/lib/main.dart
           cd mobile
           flutter pub add url_launcher supabase_flutter
-          sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
           python - <<'PY'
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
+          s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\\n    <application', 1)
           deep_link = """<intent-filter>
                       <action android:name="android.intent.action.VIEW" />
                       <category android:name="android.intent.category.DEFAULT" />
