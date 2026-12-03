@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "updated_at": null,
+  "today": null,
+  "doubles": [],
+  "summary": {
+    "total": 0,
+    "settled": 0,
+    "pending": 0
+  }
+}
