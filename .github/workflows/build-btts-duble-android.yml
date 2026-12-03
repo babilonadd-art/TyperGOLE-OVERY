@@ -2,6 +2,12 @@ name: Build BTTS DUBLE Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - app/btts-duble-android
+    paths:
+      - 'mobile_app/**'
+      - '.github/workflows/build-btts-duble-android.yml'
 
 permissions:
   contents: read
