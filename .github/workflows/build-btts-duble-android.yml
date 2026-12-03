@@ -1,0 +1,47 @@
+name: Build BTTS DUBLE Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - app/btts-duble-android
+    paths:
+      - 'mobile_app/**'
+      - '.github/workflows/build-btts-duble-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android project
+        run: flutter create mobile --org pl.bttsduble --project-name btts_duble
+      - name: Install BTTS DUBLE app screen
+        run: |
+          cp mobile_app/main.dart mobile/lib/main.dart
+          cd mobile
+          flutter pub add http url_launcher
+          sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+      - name: Build release APK
+        working-directory: mobile
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BTTS-DUBLE-Android-APK
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
