@@ -32,8 +32,9 @@ jobs:
       - name: Install BTTS DUBLE app screen
         run: |
           cp mobile_app/main.dart mobile/lib/main.dart
+          cd mobile
           flutter pub add http url_launcher
-          sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' mobile/android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
       - name: Build release APK
         working-directory: mobile
         run: flutter build apk --release
