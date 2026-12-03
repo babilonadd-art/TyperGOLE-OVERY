@@ -2,13 +2,22 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main() => runApp(const BttsDubleApp());
+const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
+    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  }
+  runApp(const BttsDubleApp());
+}
 
 const red = Color(0xFFE32636);
 const bg = Color(0xFF090909);
 const panel = Color(0xFF171717);
-const feedUrl = 'https://raw.githubusercontent.com/babilonadd-art/TyperGOLE-OVERY/main/mobile_app/public/btts.json';
 
 class BttsDubleApp extends StatelessWidget {
   const BttsDubleApp({super.key});
@@ -27,7 +36,102 @@ class BttsDubleApp extends StatelessWidget {
         labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
       ),
     ),
-    home: const Dashboard(),
+    home: supabaseUrl.isEmpty || supabaseAnonKey.isEmpty ? const SetupRequired() : const AuthGate(),
+  );
+}
+
+class SetupRequired extends StatelessWidget {
+  const SetupRequired({super.key});
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+    backgroundColor: bg,
+    body: Center(child: Padding(
+      padding: EdgeInsets.all(28),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('🐂', style: TextStyle(fontSize: 54)),
+        SizedBox(height: 12),
+        Text('BTTS DUBLE', style: TextStyle(color: red, fontSize: 24, fontWeight: FontWeight.w900)),
+        SizedBox(height: 12),
+        Text('Prywatny serwer nie został jeszcze skonfigurowany. Aplikacja nie pobiera publicznego pliku z typami.',
+          textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+      ]),
+    )),
+  );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+  @override
+  Widget build(BuildContext context) => StreamBuilder<AuthState>(
+    stream: Supabase.instance.client.auth.onAuthStateChange,
+    builder: (context, snapshot) {
+      final session = Supabase.instance.client.auth.currentSession;
+      return session == null ? const LoginPage() : const Dashboard();
+    },
+  );
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+class _LoginPageState extends State<LoginPage> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool busy = false;
+  String? message;
+  Future<void> signIn() async {
+    setState(() { busy = true; message = null; });
+    try {
+      await Supabase.instance.client.auth.signInWithPassword(
+        email: email.text.trim(), password: password.text,
+      );
+    } on AuthException catch (e) {
+      setState(() => message = e.message);
+    } catch (_) {
+      setState(() => message = 'Nie udało się zalogować. Spróbuj ponownie.');
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+  Future<void> resetPassword() async {
+    final address = email.text.trim();
+    if (address.isEmpty) { setState(() => message = 'Wpisz adres e-mail.'); return; }
+    try {
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        address, redirectTo: 'pl.bttsduble://login-callback/',
+      );
+      setState(() => message = 'Wysłaliśmy wiadomość do ustawienia nowego hasła.');
+    } on AuthException catch (e) { setState(() => message = e.message); }
+  }
+  @override
+  void dispose() { email.dispose(); password.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: bg,
+    body: SafeArea(child: Center(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        const Text('🐂', style: TextStyle(fontSize: 58)),
+        const SizedBox(height: 8),
+        const Text('BTTS DUBLE', style: TextStyle(color: red, fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+        const SizedBox(height: 8),
+        const Text('Prywatny dostęp tylko na zaproszenie', style: TextStyle(color: Colors.white60)),
+        const SizedBox(height: 28),
+        TextField(controller: email, keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'E-mail', filled: true, fillColor: panel, border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        TextField(controller: password, obscureText: true,
+          decoration: const InputDecoration(labelText: 'Hasło', filled: true, fillColor: panel, border: OutlineInputBorder()),
+          onSubmitted: (_) => busy ? null : signIn()),
+        if (message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message!, style: const TextStyle(color: Colors.orangeAccent))),
+        const SizedBox(height: 18),
+        SizedBox(width: double.infinity, child: ElevatedButton(
+          onPressed: busy ? null : signIn,
+          style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+          child: Text(busy ? 'LOGOWANIE…' : 'ZALOGUJ SIĘ'))),
+        TextButton(onPressed: resetPassword, child: const Text('Nie pamiętam hasła', style: TextStyle(color: Colors.white70))),
+      ]),
+    ))),
   );
 }
 
@@ -51,9 +155,10 @@ class _DashboardState extends State<Dashboard> {
   Future<void> refresh() async {
     setState(() { loading = true; error = null; });
     try {
-      final response = await http.get(Uri.parse(feedUrl)).timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) throw Exception('Serwer zwrócił kod ${response.statusCode}');
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      final row = await Supabase.instance.client
+          .from('mobile_feed').select('payload').eq('id', 1).single()
+          .timeout(const Duration(seconds: 15));
+      final decoded = row['payload'];
       if (decoded is! Map<String,dynamic>) throw Exception('Nieprawidłowy format danych');
       if (!mounted) return;
       setState(() { feed = decoded; loading = false; });
@@ -76,7 +181,10 @@ class _DashboardState extends State<Dashboard> {
           SizedBox(width: 5),
           Text('DUBLE', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
         ]),
-        actions: [IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież')],
+        actions: [
+          IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
+          IconButton(onPressed: () => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
+        ],
       ),
       body: SafeArea(child: Column(children: [
         Padding(
