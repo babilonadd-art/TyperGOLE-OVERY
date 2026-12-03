@@ -37,6 +37,10 @@ Zaloguj się na konto administratora i użyj ikony „Zaproś znajomego” w apl
 
 GitHub Actions → **Build BTTS DUBLE Android APK** → Run workflow. Po zakończeniu pobierz artefakt **BTTS-DUBLE-Android-APK**. Artefakt jest przechowywany przez 30 dni.
 
+## Stan wdrożenia
+
+Prywatny ekran logowania i bezpieczny odczyt Supabase są już dodane do kodu aplikacji. APK trzeba zbudować ponownie po ustawieniu sekretów i konfiguracji projektu Supabase.
+
 ## Co nie jest jeszcze gotowe
 
 - Push notifications (wymaga osobnej konfiguracji Firebase).
