@@ -30,7 +30,10 @@ jobs:
       - name: Generate Android project
         run: flutter create mobile --org pl.bttsduble --project-name btts_duble
       - name: Install BTTS DUBLE app screen
-        run: cp mobile_app/main.dart mobile/lib/main.dart
+        run: |
+          cp mobile_app/main.dart mobile/lib/main.dart
+          flutter pub add http url_launcher
+          sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' mobile/android/app/src/main/AndroidManifest.xml
       - name: Build release APK
         working-directory: mobile
         run: flutter build apk --release
