@@ -19,7 +19,7 @@ on:
         type: boolean
         default: true
   schedule:
-    - cron: "*/30 * * * *" # skan co 30 minut; nie uruchamiaj kolejnego skanu co 10 minut
+    - cron: "*/5 * * * *" # skan co 5 minut; kolejka nie przerywa trwającego skanu
 
 permissions:
   contents: write
