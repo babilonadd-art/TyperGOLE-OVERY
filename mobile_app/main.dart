@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -152,6 +150,47 @@ class _DashboardState extends State<Dashboard> {
   @override
   void initState() { super.initState(); refresh(); }
 
+  Future<void> inviteFriend() async {
+    final controller = TextEditingController();
+    final address = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('ZAPROŚ ZNAJOMEGO'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'Adres e-mail'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('ANULUJ')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white),
+            child: const Text('WYŚLIJ ZAPROSZENIE'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (address == null || address.isEmpty) return;
+    try {
+      await Supabase.instance.client.functions.invoke('invite-user', body: {'email': address});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Zaproszenie zostało wysłane.')),
+      );
+    } on FunctionException catch (e) {
+      final detail = e.details?.toString() ?? e.reasonPhrase ?? 'Brak dostępu';
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Nie udało się zaprosić: $detail')),
+      );
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nie udało się wysłać zaproszenia.')),
+      );
+    }
+  }
+
   Future<void> refresh() async {
     setState(() { loading = true; error = null; });
     try {
@@ -183,6 +222,7 @@ class _DashboardState extends State<Dashboard> {
         ]),
         actions: [
           IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
+          IconButton(onPressed: inviteFriend, icon: const Icon(Icons.person_add_alt_1, color: red), tooltip: 'Zaproś znajomego'),
           IconButton(onPressed: () => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
         ],
       ),
