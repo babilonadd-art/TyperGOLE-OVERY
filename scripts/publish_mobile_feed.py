@@ -7,7 +7,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 STATE = Path("data/state.json")
-OUT = Path("mobile_app/public/btts.json")
+OUT = Path("data/mobile_feed_row.json")
 TZ = ZoneInfo("Europe/Warsaw")
 
 
@@ -59,8 +59,10 @@ def main():
         },
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"BTTS mobile feed: {len(doubles)} doubles; today={today}")
+    # Row wrapper for a protected Supabase table; never commit this private feed.
+    row = {"id": 1, "payload": payload}
+    OUT.write_text(json.dumps(row, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"Private BTTS mobile feed prepared: {len(doubles)} doubles; today={today}")
 
 
 if __name__ == "__main__":
