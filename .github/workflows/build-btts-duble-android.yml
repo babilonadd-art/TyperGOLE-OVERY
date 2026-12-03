@@ -38,14 +38,14 @@ jobs:
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\\n    <application', 1)
+          s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
           deep_link = """<intent-filter>
                       <action android:name="android.intent.action.VIEW" />
                       <category android:name="android.intent.category.DEFAULT" />
                       <category android:name="android.intent.category.BROWSABLE" />
                       <data android:scheme="pl.bttsduble" android:host="login-callback" />
                   </intent-filter>"""
-          s = s.replace("</activity>", deep_link + "\\n            </activity>", 1)
+          s = s.replace("</activity>", deep_link + "\n            </activity>", 1)
           p.write_text(s)
           PY
       - name: Build release APK
@@ -54,8 +54,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          flutter build apk --release \\
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \\
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
       - name: Upload APK
         uses: actions/upload-artifact@v4
