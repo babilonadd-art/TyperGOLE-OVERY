@@ -51,6 +51,7 @@ class ApiSession {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('btts_mobile_feed_v1');
     await prefs.remove('btts_mobile_feed_fetched_at');
+    await prefs.remove('btts_mobile_feed_attempted_at');
     token.value = null;
   }
 }
@@ -188,6 +189,7 @@ class _DashboardState extends State<Dashboard> {
 
   static const _feedCacheKey = 'btts_mobile_feed_v1';
   static const _feedFetchedAtKey = 'btts_mobile_feed_fetched_at';
+  static const _feedAttemptedAtKey = 'btts_mobile_feed_attempted_at';
   static const _feedCacheTtl = Duration(minutes: 5);
   static const _minimumManualRefreshGap = Duration(seconds: 60);
 
@@ -242,12 +244,11 @@ class _DashboardState extends State<Dashboard> {
     final prefs = await SharedPreferences.getInstance();
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final fetchedAt = prefs.getInt(_feedFetchedAtKey);
-    if (fetchedAt != null) {
-      final age = Duration(milliseconds: nowMs - fetchedAt);
-      if (!force && age < _feedCacheTtl) return;
-      if (force && age < _minimumManualRefreshGap) return;
-    }
+    if (!force && fetchedAt != null && Duration(milliseconds: nowMs - fetchedAt) < _feedCacheTtl) return;
+    final attemptedAt = prefs.getInt(_feedAttemptedAtKey);
+    if (attemptedAt != null && Duration(milliseconds: nowMs - attemptedAt) < _minimumManualRefreshGap) return;
     if (!mounted) return;
+    await prefs.setInt(_feedAttemptedAtKey, nowMs);
     setState((){loading=true;error=null;});
     try{
       final decoded=await ApiSession.feed();
