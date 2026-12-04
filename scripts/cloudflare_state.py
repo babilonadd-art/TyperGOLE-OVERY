@@ -74,8 +74,8 @@ def main():
         state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
         result = put_state(state)
         verify = get_state()
-        if verify is None or len(verify.get("picks", [])) != len(state.get("picks", [])):
-            raise SystemExit("Weryfikacja po zapisie do Cloudflare nie powiodła się.")
+        if verify is None or verify != state:
+            raise SystemExit("Weryfikacja pełnej zawartości po zapisie do Cloudflare nie powiodła się.")
         print(f"Migracja zweryfikowana: {len(state.get('picks', []))} typów; {result.get('bytes')} bajtów.", flush=True)
 
 
