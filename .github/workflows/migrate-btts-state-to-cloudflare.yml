@@ -1,0 +1,46 @@
+name: Migrate BTTS state to private Cloudflare D1
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: typergole-btts-state-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main with existing state
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install requests
+        run: pip install requests
+      - name: Upload and verify complete BTTS state in Cloudflare D1
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_URL" ] || [ -z "$CLOUDFLARE_FEED_PUBLISH_TOKEN" ]; then
+            echo "Set CLOUDFLARE_API_URL and CLOUDFLARE_FEED_PUBLISH_TOKEN first." >&2
+            exit 1
+          fi
+          python scripts/sync_cloudflare_state.py push
+      - name: Remove state JSON from current public repository tree
+        run: |
+          if [ -f data/state.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+users.noreply.github.com"
+            git rm data/state.json
+            git commit -m "Move BTTS state out of public repository into Cloudflare D1"
+            git push origin HEAD:main
+          fi
