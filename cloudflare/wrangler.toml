@@ -1,0 +1,14 @@
+name = "btts-duble-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-04"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "btts-duble"
+database_id = "SET_AFTER_CREATING_D1"
+migrations_dir = "migrations"
+
+[vars]
+APP_NAME = "BTTS DUBLE"
+SESSION_TTL_SECONDS = "604800"
+INVITE_TTL_SECONDS = "604800"
