@@ -1,46 +1,57 @@
-# BTTS DUBLE — Cloudflare Free backend
+# BTTS DUBLE — Cloudflare Free: prywatny backend i migracja stanu
 
-Prywatny backend dla małej grupy użytkowników. Wykorzystuje Cloudflare Workers + D1. Nie używa Supabase ani płatnego API sportowego. Worker nie stawia zakładów i nie wysyła powiadomień push.
+Backend korzysta z Cloudflare Workers + D1. Pełny dokument `data/state.json` (typy, rozliczenia, blokady duplikatów, raporty i liczniki) jest przechowywany jako jeden rekord w prywatnej bazie D1. Aplikacja mobilna otrzymuje osobny, ograniczony feed dopiero po zalogowaniu.
 
-## Wdrożenie z telefonu — bez terminala
+## Wdrożenie przez panel Cloudflare (można z telefonu)
 
-1. Otwórz https://dash.cloudflare.com/ i utwórz konto. Pozostań na planie **Free**. Nie wybieraj Workers Paid ani płatnego planu D1.
-2. W panelu wybierz **Workers & Pages → Create → Create Worker**. Nazwij go `btts-duble-api`, utwórz i otwórz edytor kodu.
-3. W repozytorium otwórz plik `cloudflare/src/index.ts`, skopiuj całą zawartość i wklej do edytora Workera, a następnie zapisz i wdroż.
-4. W Cloudflare przejdź do **Storage & databases → D1 SQL Database → Create database**. Nazwij bazę `btts-duble`.
-5. Otwórz nową bazę, przejdź do konsoli SQL i wykonaj całą zawartość pliku `cloudflare/migrations/0001_init.sql`.
-6. Wróć do Workera → **Settings → Bindings → Add → D1 database**. Ustaw nazwę zmiennej (binding) dokładnie `DB` i wybierz bazę `btts-duble`. Zapisz i ponownie wdroż Workera.
-7. W Workerze otwórz **Settings → Variables and Secrets** i dodaj jako sekrety (nie jako zwykłe tekstowe zmienne):
-   - `ADMIN_EMAIL` — Twój adres e-mail administratora;
+1. Zaloguj się do https://dash.cloudflare.com/ i pozostań na planie **Free**. Nie włączaj planu Workers Paid ani żadnych płatnych dodatków.
+2. Wejdź w **Workers & Pages → Create → Create Worker**, nazwij go `btts-duble-api`, utwórz i otwórz edytor.
+3. W GitHub otwórz `cloudflare/src/index.ts`, skopiuj całą zawartość do edytora Workera i kliknij Deploy.
+4. W Cloudflare otwórz **Storage & databases → D1 SQL Database → Create database**. Nazwa: `btts-duble`.
+5. Otwórz bazę, przejdź do konsoli SQL i wykonaj po kolei całe pliki:
+   - `cloudflare/migrations/0001_init.sql`
+   - `cloudflare/migrations/0002_bot_state.sql`
+6. Wróć do Workera → **Settings → Bindings → Add → D1 database**. Nazwa zmiennej/binding: `DB`. Wybierz bazę `btts-duble`. Zapisz i ponownie Deploy.
+7. W Workerze → **Settings → Variables and Secrets** dodaj jako sekrety:
+   - `ADMIN_EMAIL` — adres administratora;
    - `ADMIN_PASSWORD` — mocne, unikalne hasło administratora;
-   - `SESSION_SECRET` — długi losowy sekret, minimum 32 losowe znaki;
-   - `FEED_PUBLISH_TOKEN` — inny, osobny długi losowy sekret.
-8. Zapisz i wdroż Workera ponownie. Jego adres będzie wyglądał podobnie do `https://btts-duble-api.<twoja-nazwa>.workers.dev`. Otwórz ten adres z końcówką `/health`; powinien zwrócić `{"ok":true,...}`.
-9. W GitHub → repozytorium → **Settings → Secrets and variables → Actions** dodaj:
-   - Repository variable `CLOUDFLARE_API_URL` — adres Workera bez końcowego ukośnika;
-   - Repository secret `CLOUDFLARE_FEED_PUBLISH_TOKEN` — dokładnie tę samą wartość co Workerowy `FEED_PUBLISH_TOKEN`.
-10. Po ustawieniu tych danych uruchom workflow **Build BTTS DUBLE Android APK** ponownie. Workflow bota opublikuje feed do Workera po zakończeniu udanego skanu.
+   - `SESSION_SECRET` — losowy, długi sekret (co najmniej 32 znaki);
+   - `FEED_PUBLISH_TOKEN` — drugi, inny losowy sekret.
+8. Zapisz i ponownie Deploy. Adres Workera będzie wyglądał np. `https://btts-duble-api.<konto>.workers.dev`. Test `/health` powinien zwrócić `ok:true`.
 
-## Konfiguracja przez Wrangler (alternatywa)
+## Podłączenie GitHub Actions
 
-Plik `wrangler.toml` zawiera szablon konfiguracji. Przy wdrożeniu z komputera utwórz D1, wstaw jego identyfikator w `database_id`, wykonaj migrację i ustaw te same cztery sekrety poleceniami Wrangler. Nie ma potrzeby korzystania z płatnych funkcji.
+W repozytorium GitHub otwórz **Settings → Secrets and variables → Actions** i dodaj:
+- Repository variable `CLOUDFLARE_API_URL` — adres Workera bez końcowego ukośnika.
+- Repository secret `CLOUDFLARE_FEED_PUBLISH_TOKEN` — dokładnie ta sama wartość co Workerowy sekret `FEED_PUBLISH_TOKEN`.
 
-## Dostęp
+## Jednorazowa migracja całego stanu
 
-- Administrator loguje się przez `ADMIN_EMAIL` i `ADMIN_PASSWORD`.
-- W aplikacji administrator tworzy zaproszenie dla konkretnego adresu e-mail.
-- Worker zwraca jednorazowy kod ważny 7 dni. Przekaż go znajomemu prywatnie — kod nie jest wysyłany automatycznie e-mailem.
-- Znajomy wybiera w aplikacji „Mam kod zaproszenia”, podaje ten sam e-mail, kod i własne hasło (minimum 10 znaków).
-- Konto członka można zablokować endpointem `POST /admin/revoke` (Bearer token administratora, JSON `{"email":"adres@example.com"}`). Blokada jest sprawdzana przy każdym żądaniu API.
+Dopiero po wdrożeniu Workera, utworzeniu obu tabel i dodaniu powyższych danych:
+1. Otwórz GitHub → Actions → **Migrate BTTS state to private Cloudflare D1**.
+2. Kliknij **Run workflow** na gałęzi `main`.
+3. Workflow przesyła cały istniejący `data/state.json` do D1, pobiera go ponownie i sprawdza liczbę typów.
+4. Dopiero po poprawnej weryfikacji usuwa `data/state.json` z bieżącego drzewa publicznego repozytorium.
+5. Kolejne skany pobierają stan z D1; ważne blokady wysyłek są zapisywane do D1 przed wysłaniem wiadomości Telegram. Końcowy stan jest również synchronizowany po skanie. Gdy Cloudflare jest skonfigurowany, workflow nie zapisuje już zmian `data/state.json` do Git.
 
-Hasła członków są przechowywane jako PBKDF2-SHA256 z osobnymi losowymi solami. Sesje są podpisane HMAC i ważne 7 dni. Sekret publikacji feedu i hasło administratora nigdy nie trafiają do APK.
+**Nie uruchamiaj migracji przed skonfigurowaniem Workera i sekretów.** Jeśli nie ma danych dostępowych, workflow zakończy się błędem i nie usunie pliku.
 
-## Limity i koszty
+## Ważne ograniczenie prywatności historii Git
 
-Używamy wyłącznie zasobów planu Free. Plan Free ma limity dzienne i magazynowe — nie jest bezlimitowy i nie daje gwarancji nieprzerwanej dostępności. Nie włączaj planu płatnego ani nie dodawaj płatnych usług.
+Usunięcie pliku z bieżącej wersji repozytorium nie usuwa automatycznie jego starszych wersji z historii publicznych commitów. Dawne kopie `data/state.json` mogą nadal być dostępne przez historię Git. Aby ukryć również stare wersje, trzeba zmienić repozytorium na prywatne albo przeprowadzić kontrolowane przepisanie historii Git (zmienia to identyfikatory commitów i wpływa na wszystkie gałęzie/klony). Tego nie wykonuję bez osobnej zgody.
 
-## Co nie jest jeszcze wdrożone
+## Koszty i limity
 
-- Powiadomienia push (wymaga osobnej konfiguracji Firebase).
-- Automatyczne wysyłanie zaproszeń i resetów haseł e-mailem — kody przekazuje się ręcznie.
-- Test end-to-end na rzeczywistym koncie Cloudflare; wymaga wdrożenia Workera i ustawienia sekretów.
+Korzystamy z planu Cloudflare Free. Ma on limity dzienne i magazynowe, więc nie jest bezlimitowy i nie daje gwarancji 100% dostępności. Nie włączaj planu płatnego. Dla małej grupy tylko czytającej typy zużycie powinno być niewielkie.
+
+## Bezpieczeństwo
+
+- Klucz publikacji i hasło administratora są wyłącznie sekretami Cloudflare/GitHub, nigdy w APK.
+- Pełny stan bota dostępny jest tylko przez wewnętrzny endpoint z tokenem publikacji.
+- Feed mobilny jest osobno chroniony logowaniem użytkownika.
+- Hasła członków są haszowane PBKDF2-SHA256 z osobną solą; tokeny sesji są podpisane HMAC.
+- Kody zaproszeń są jednorazowe i przekazywane ręcznie.
+
+## Ograniczenia aplikacji
+
+Powiadomienia push i automatyczna wysyłka e-maili nie są wdrożone. APK wymaga działającego Workera i skonfigurowanego adresu API.
