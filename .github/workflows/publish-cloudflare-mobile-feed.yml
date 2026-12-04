@@ -1,0 +1,42 @@
+name: Publish private BTTS mobile feed to Cloudflare
+
+on:
+  workflow_run:
+    workflows:
+      - "TyperGOLE-OVERY — BTTS FT"
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare private feed
+        run: python scripts/publish_mobile_feed.py
+      - name: Publish to Cloudflare D1
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_URL" ] || [ -z "$CLOUDFLARE_FEED_PUBLISH_TOKEN" ]; then
+            echo "Cloudflare not configured yet; private mobile feed publish skipped."
+            exit 0
+          fi
+          curl --fail --silent --show-error --request POST "${CLOUDFLARE_API_URL%/}/internal/publish" \
+            --header "Authorization: Bearer $CLOUDFLARE_FEED_PUBLISH_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data-binary @data/mobile_feed_row.json
