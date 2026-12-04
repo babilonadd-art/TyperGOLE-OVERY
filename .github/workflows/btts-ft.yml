@@ -72,6 +72,8 @@ jobs:
           TZ: Europe/Warsaw
           BTTS_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true && '1' || '0' }}
           BTTS_PUBLISH_MANUAL_DOUBLES: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish manual BTTS doubles') && '1' || '0' }}
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
         run: |
           set -o pipefail
           python btts_ft.py 2>&1 | tee btts_dry_run.log
@@ -83,10 +85,16 @@ jobs:
           path: btts_dry_run.log
           if-no-files-found: warn
           retention-days: 7
-      - name: Persist BTTS history
+      - name: Persist BTTS history privately in Cloudflare D1
         if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) || github.event_name == 'push')
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
         run: |
-          if [ -f data/state.json ]; then
+          if [ -n "$CLOUDFLARE_API_URL" ] && [ -n "$CLOUDFLARE_FEED_PUBLISH_TOKEN" ]; then
+            python scripts/sync_cloudflare_state.py push
+          elif [ -f data/state.json ]; then
+            echo "Cloudflare not configured yet; temporarily keeping legacy GitHub state persistence."
             git config user.name "github-actions[bot]"
             git config user.email "41898282+users.noreply.github.com"
             git add data/state.json
@@ -95,6 +103,9 @@ jobs:
               git pull --rebase --autostash origin main
               git push origin HEAD:main
             fi
+          else
+            echo "ERROR: no Cloudflare credentials and no local state file." >&2
+            exit 1
           fi
 
 # Manual BTTS doubles: publish four preselected pairs on the original bull poster; clean repeated Telegram messages.
