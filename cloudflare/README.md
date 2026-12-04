@@ -41,6 +41,16 @@ Dopiero po wdrożeniu Workera, utworzeniu obu tabel i dodaniu powyższych danych
 
 Usunięcie pliku z bieżącej wersji repozytorium nie usuwa automatycznie jego starszych wersji z historii publicznych commitów. Dawne kopie `data/state.json` mogą nadal być dostępne przez historię Git. Aby ukryć również stare wersje, trzeba zmienić repozytorium na prywatne albo przeprowadzić kontrolowane przepisanie historii Git (zmienia to identyfikatory commitów i wpływa na wszystkie gałęzie/klony). Tego nie wykonuję bez osobnej zgody.
 
+## Publikacja gotowych dubli i oszczędzanie zapytań
+
+- Bot BTTS analizuje mecze i zapisuje pełny stan; aplikacja nigdy nie uruchamia skanera ani źródeł sportowych.
+- Po udanym skanie workflow uruchamia `scripts/publish_mobile_feed.py`, który grupuje wyłącznie kompletne, już wysłane duble (dokładnie dwa mecze na kupon) i publikuje mały, gotowy feed przez chroniony endpoint `/internal/publish`.
+- Aplikacja zapisuje ostatni feed lokalnie na urządzeniu. Przy ponownym otwarciu pokazuje zapisane typy i nie odpytuje serwera, jeśli dane są młodsze niż 5 minut.
+- Nie ma cyklicznego odpytywania w tle. Ręczne odświeżenie ma minimalny odstęp 60 sekund.
+- Każdy użytkownik widzi tę samą opublikowaną paczkę; liczba użytkowników nie zwiększa liczby analiz meczów ani zapytań do źródeł sportowych.
+
+To ogranicza wywołania Workera do logowania, rejestracji, zaproszeń i rzeczywistych odświeżeń feedu. Limit 100 000 wywołań/dzień nadal obowiązuje — nie jest to gwarancja bezlimitowego działania.
+
 ## Koszty i limity
 
 Korzystamy z planu Cloudflare Free. Ma on limity dzienne i magazynowe, więc nie jest bezlimitowy i nie daje gwarancji 100% dostępności. Nie włączaj planu płatnego. Dla małej grupy tylko czytającej typy zużycie powinno być niewielkie.
