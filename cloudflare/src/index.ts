@@ -106,6 +106,24 @@ async function handle(req:Request,env:Env):Promise<Response> {
     if(!row) return json({error:"Feed jeszcze nie został opublikowany.",doubles:[]},200);
     try { return json(JSON.parse(row.payload)); } catch { return json({error:"Nieprawidłowe dane feedu."},500); }
   }
+  if((req.method==="GET" || req.method==="PUT") && path==="/internal/state") {
+    const supplied=req.headers.get("authorization")?.replace(/^Bearer\\s+/i,"")||"";
+    if(!env.FEED_PUBLISH_TOKEN||supplied!==env.FEED_PUBLISH_TOKEN) return json({error:"Unauthorized"},401);
+    if(req.method==="GET") {
+      const row=await env.DB.prepare("SELECT payload,updated_at FROM bot_state WHERE id=1").first<any>();
+      if(!row) return json({found:false});
+      try { return new Response(row.payload,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-state-updated-at":row.updated_at}}); }
+      catch { return json({error:"Nieprawidłowy stan bota."},500); }
+    }
+    const raw=await req.text();
+    if(raw.length>4500000) return json({error:"Stan bota przekracza limit 4,5 MB."},413);
+    let parsed:any;
+    try { parsed=JSON.parse(raw); } catch { return json({error:"Stan nie jest poprawnym JSON."},400); }
+    if(!parsed || typeof parsed!=="object" || Array.isArray(parsed) || !Array.isArray(parsed.picks)) return json({error:"Nieprawidłowy format stanu bota."},400);
+    const updated=new Date().toISOString();
+    await env.DB.prepare("INSERT INTO bot_state (id,payload,updated_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at").bind(JSON.stringify(parsed),updated).run();
+    return json({ok:true,bytes:raw.length,updated_at:updated});
+  }
   if(req.method==="POST" && path==="/internal/publish") {
     const supplied=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"")||"";
     if(!env.FEED_PUBLISH_TOKEN||supplied!==env.FEED_PUBLISH_TOKEN) return json({error:"Unauthorized"},401);
