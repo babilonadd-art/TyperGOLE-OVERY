@@ -59,7 +59,7 @@ def main():
         },
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    # Row wrapper for a protected Supabase table; never commit this private feed.
+    # Row wrapper for the protected Cloudflare Worker publishing endpoint; never commit this private feed.
     row = {"id": 1, "payload": payload}
     OUT.write_text(json.dumps(row, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Private BTTS mobile feed prepared: {len(doubles)} doubles; today={today}")
