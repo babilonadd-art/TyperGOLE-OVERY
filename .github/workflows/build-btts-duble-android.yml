@@ -33,7 +33,7 @@ jobs:
         run: |
           cp mobile_app/main.dart mobile/lib/main.dart
           cd mobile
-          flutter pub add url_launcher http flutter_secure_storage
+          flutter pub add url_launcher http flutter_secure_storage shared_preferences
           python - <<'PY'
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
