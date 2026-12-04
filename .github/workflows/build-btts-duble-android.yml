@@ -47,15 +47,18 @@ jobs:
                   </intent-filter>"""
           s = s.replace("</activity>", deep_link + "\n            </activity>", 1)
           p.write_text(s)
+          gradle = Path("android/app/build.gradle.kts")
+          if gradle.exists():
+              g = gradle.read_text()
+              g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+              gradle.write_text(g)
           PY
       - name: Build release APK
         working-directory: mobile
         env:
           API_BASE_URL: ${{ vars.CLOUDFLARE_API_URL }}
         run: |
-          flutter build apk --release \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+          flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
