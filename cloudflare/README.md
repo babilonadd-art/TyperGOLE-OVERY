@@ -2,7 +2,23 @@
 
 Backend korzysta z Cloudflare Workers + D1. Pełny dokument `data/state.json` (typy, rozliczenia, blokady duplikatów, raporty i liczniki) jest przechowywany jako jeden rekord w prywatnej bazie D1. Aplikacja mobilna otrzymuje osobny, ograniczony feed dopiero po zalogowaniu.
 
-## Wdrożenie przez panel Cloudflare (można z telefonu)
+## Automatyczne wdrożenie z GitHuba (zalecane)
+
+Plik `.github/workflows/deploy-btts-duble-cloudflare.yml` wdraża Workera i stosuje migracje D1 po ręcznym uruchomieniu workflow. Nie uruchamia się sam i nie wymaga planu płatnego.
+
+Przed uruchomieniem dodaj w GitHub → **Settings → Secrets and variables → Actions**:
+- Repository variable `CLOUDFLARE_ACCOUNT_ID` — Account ID konta Cloudflare.
+- Repository secret `CLOUDFLARE_API_TOKEN` — token API Cloudflare.
+
+Token utwórz w Cloudflare → **My Profile → API Tokens → Create Token → Create Custom Token**. Ogranicz go do właściwego konta i nadaj uprawnienia:
+- **Account → Workers Scripts → Edit**
+- **Account → D1 → Edit**
+
+Nie wysyłaj tokena do czatu ani nie umieszczaj go w plikach repozytorium.
+
+Następnie w GitHub → **Actions → Deploy BTTS DUBLE Cloudflare Worker → Run workflow** wybierz gałąź `app/btts-duble-android`. Workflow najpierw zastosuje migracje D1, a potem wdroży kod Workera. Po sukcesie sprawdź adres Workera z końcówką `/health` — odpowiedź powinna zawierać `"ok":true`.
+
+
 
 1. Zaloguj się do https://dash.cloudflare.com/ i pozostań na planie **Free**. Nie włączaj planu Workers Paid ani żadnych płatnych dodatków.
 2. Wejdź w **Workers & Pages → Create → Create Worker**, nazwij go `btts-duble-api`, utwórz i otwórz edytor.
