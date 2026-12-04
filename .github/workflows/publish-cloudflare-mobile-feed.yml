@@ -25,6 +25,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Load full private state from Cloudflare D1
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+        run: python scripts/sync_cloudflare_state.py pull
       - name: Prepare private feed
         run: python scripts/publish_mobile_feed.py
       - name: Publish to Cloudflare D1
