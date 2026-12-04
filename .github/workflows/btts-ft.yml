@@ -83,22 +83,20 @@ jobs:
           path: btts_dry_run.log
           if-no-files-found: warn
           retention-days: 7
-      - name: Publish private mobile feed to Supabase
+      - name: Publish private mobile feed to Cloudflare D1
         if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) || github.event_name == 'push')
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "Private mobile feed skipped: Supabase GitHub secrets are not configured yet."
+          if [ -z "$CLOUDFLARE_API_URL" ] || [ -z "$CLOUDFLARE_FEED_PUBLISH_TOKEN" ]; then
+            echo "Private mobile feed skipped: Cloudflare GitHub variable/secret are not configured."
             exit 0
           fi
           python scripts/publish_mobile_feed.py
-          curl --fail --silent --show-error --request POST "$SUPABASE_URL/rest/v1/mobile_feed?on_conflict=id" \
-            --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+          curl --fail --silent --show-error --request POST "${CLOUDFLARE_API_URL%/}/internal/publish" \
+            --header "Authorization: Bearer $CLOUDFLARE_FEED_PUBLISH_TOKEN" \
             --header "Content-Type: application/json" \
-            --header "Prefer: resolution=merge-duplicates,return=minimal" \
             --data-binary @data/mobile_feed_row.json
       - name: Persist BTTS history
         if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) || github.event_name == 'push')
