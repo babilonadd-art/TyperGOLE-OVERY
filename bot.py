@@ -83,21 +83,36 @@ def daily_sent_match_count(state, day):
     return len(fixtures)
 
 
+def _cloudflare_state_enabled():
+    return bool(os.getenv("CLOUDFLARE_API_URL", "").strip()
+                and os.getenv("CLOUDFLARE_FEED_PUBLISH_TOKEN", "").strip())
+
+
 def load_state():
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if STATE_PATH.exists():
+    if _cloudflare_state_enabled():
+        from scripts.cloudflare_state import get_state
+        remote = get_state()
+        if remote is not None:
+            data = remote
+            STATE_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"BTTS: pobrano prywatny stan z Cloudflare D1 ({len(data.get('picks', []))} typów).", flush=True)
+        else:
+            print("BTTS: Cloudflare D1 jest puste; używam lokalnego stanu tylko do pierwszej migracji.", flush=True)
+            data = None
+    else:
+        data = None
+    if data is None and STATE_PATH.exists():
         try:
             data = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                data.setdefault("picks", [])
-                data.setdefault("reports_sent", [])
-                # Older/manual resets may leave this field as an object.
-                # The duplicate guard is iterated and appended as a list.
-                if not isinstance(data.get("duplicate_guard"), list):
-                    data["duplicate_guard"] = []
-                return data
         except (ValueError, OSError):
-            pass
+            data = None
+    if isinstance(data, dict):
+        data.setdefault("picks", [])
+        data.setdefault("reports_sent", [])
+        if not isinstance(data.get("duplicate_guard"), list):
+            data["duplicate_guard"] = []
+        return data
     return {"picks": [], "reports_sent": [], "duplicate_guard": []}
 
 
@@ -107,8 +122,12 @@ def save_state(state):
 
 
 def persist_state_checkpoint(state, reason):
-    """Durably commit BTTS notification locks before sending Telegram messages."""
+    """Durably persist BTTS notification locks before sending Telegram messages."""
     save_state(state)
+    if _cloudflare_state_enabled():
+        from scripts.cloudflare_state import put_state
+        put_state(state)
+        return
     if os.getenv("GITHUB_ACTIONS", "").lower() != "true":
         return
     subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
