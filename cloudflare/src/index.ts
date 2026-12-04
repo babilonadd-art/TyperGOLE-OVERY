@@ -40,7 +40,12 @@ async function auth(req:Request,env:Env):Promise<Claims|null> {
     const ok=await crypto.subtle.verify("HMAC",key,unb64(s),encoder.encode(h+"."+p));
     if(!ok) return null;
     const c=JSON.parse(new TextDecoder().decode(unb64(p))) as Claims;
-    return c.exp>Date.now()/1000?c:null;
+    if(c.exp<=Date.now()/1000) return null;
+    if(c.role==="member") {
+      const member=await env.DB.prepare("SELECT active FROM users WHERE id=?").bind(c.sub).first<any>();
+      if(!member || member.active!==1) return null;
+    }
+    return c;
   } catch { return null; }
 }
 async function issue(email:string,role:"admin"|"member",env:Env,id?:string) {
