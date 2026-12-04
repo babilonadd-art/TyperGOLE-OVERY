@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Test mobile feed publisher
+        run: python -m unittest discover -s tests -p "test_mobile_feed.py"
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
