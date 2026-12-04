@@ -1,21 +1,58 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
-  }
-  runApp(const BttsDubleApp());
-}
-
+const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 const red = Color(0xFFE32636);
 const bg = Color(0xFF090909);
 const panel = Color(0xFF171717);
+
+class ApiSession {
+  static const _storage = FlutterSecureStorage();
+  static final token = ValueNotifier<String?>(null);
+  static Future<void> init() async { token.value = await _storage.read(key: 'session_token'); }
+  static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
+    final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
+      headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
+    final decoded = jsonDecode(r.body);
+    final result = decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
+    if (r.statusCode < 200 || r.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'Błąd serwera (${r.statusCode})');
+    return result;
+  }
+  static Future<void> _saveAuth(Map<String,dynamic> result) async {
+    final value = result['token']?.toString();
+    if (value == null || value.isEmpty) throw Exception('Serwer nie zwrócił tokenu logowania.');
+    await _storage.write(key:'session_token',value:value);
+    token.value = value;
+  }
+  static Future<void> login(String email,String password) async => _saveAuth(await _post('/auth/login',{'email':email,'password':password}));
+  static Future<void> register(String email,String code,String password) async => _saveAuth(await _post('/auth/register',{'email':email,'invite_code':code,'password':password}));
+  static Future<Map<String,dynamic>> invite(String email) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body) as Map<String,dynamic>;
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
+    return d;
+  }
+  static Future<Map<String,dynamic>> feed() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<void> logout() async { await _storage.delete(key:'session_token'); token.value=null; }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ApiSession.init();
+  runApp(const BttsDubleApp());
+}
 
 class BttsDubleApp extends StatelessWidget {
   const BttsDubleApp({super.key});
@@ -34,7 +71,7 @@ class BttsDubleApp extends StatelessWidget {
         labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
       ),
     ),
-    home: supabaseUrl.isEmpty || supabaseAnonKey.isEmpty ? const SetupRequired() : const AuthGate(),
+    home: apiBaseUrl.isEmpty ? const SetupRequired() : const AuthGate(),
   );
 }
 
@@ -43,85 +80,23 @@ class SetupRequired extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Scaffold(
     backgroundColor: bg,
-    body: Center(child: Padding(
-      padding: EdgeInsets.all(28),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('🐂', style: TextStyle(fontSize: 54)),
-        SizedBox(height: 12),
-        Text('BTTS DUBLE', style: TextStyle(color: red, fontSize: 24, fontWeight: FontWeight.w900)),
-        SizedBox(height: 12),
-        Text('Prywatny serwer nie został jeszcze skonfigurowany. Aplikacja nie pobiera publicznego pliku z typami.',
-          textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
-      ]),
-    )),
+    body: Center(child: Padding(padding: EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Text('🐂', style: TextStyle(fontSize: 54)),
+      SizedBox(height: 12),
+      Text('BTTS DUBLE', style: TextStyle(color: red, fontSize: 24, fontWeight: FontWeight.w900)),
+      SizedBox(height: 12),
+      Text('Prywatny serwer Cloudflare nie został jeszcze skonfigurowany. Aplikacja nie pobiera publicznego pliku z typami.',
+        textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+    ]))),
   );
 }
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
   @override
-  Widget build(BuildContext context) => StreamBuilder<AuthState>(
-    stream: Supabase.instance.client.auth.onAuthStateChange,
-    builder: (context, snapshot) {
-      final session = Supabase.instance.client.auth.currentSession;
-      final user = Supabase.instance.client.auth.currentUser;
-      final mustSetPassword = user?.userMetadata?['must_set_password'] == true;
-      return session == null ? const LoginPage() : (mustSetPassword ? const SetPasswordPage() : const Dashboard());
-    },
-  );
-}
-
-class SetPasswordPage extends StatefulWidget {
-  const SetPasswordPage({super.key});
-  @override
-  State<SetPasswordPage> createState() => _SetPasswordPageState();
-}
-class _SetPasswordPageState extends State<SetPasswordPage> {
-  final password = TextEditingController();
-  final confirm = TextEditingController();
-  String? message;
-  bool busy = false;
-  Future<void> savePassword() async {
-    if (password.text.length < 8) { setState(() => message = 'Hasło musi mieć co najmniej 8 znaków.'); return; }
-    if (password.text != confirm.text) { setState(() => message = 'Hasła nie są identyczne.'); return; }
-    setState(() { busy = true; message = null; });
-    try {
-      await Supabase.instance.client.auth.updateUser(UserAttributes(
-        password: password.text,
-        data: {'must_set_password': false},
-      ));
-    } on AuthException catch (e) {
-      setState(() => message = e.message);
-    } catch (_) {
-      setState(() => message = 'Nie udało się ustawić hasła. Spróbuj ponownie.');
-    } finally { if (mounted) setState(() => busy = false); }
-  }
-  @override
-  void dispose() { password.dispose(); confirm.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: bg,
-    body: SafeArea(child: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('🐂', style: TextStyle(fontSize: 54)),
-        const SizedBox(height: 10),
-        const Text('USTAW HASŁO', style: TextStyle(color: red, fontSize: 23, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 8),
-        const Text('To jednorazowy krok po otrzymaniu zaproszenia.', style: TextStyle(color: Colors.white60), textAlign: TextAlign.center),
-        const SizedBox(height: 24),
-        TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Nowe hasło', filled: true, fillColor: panel, border: OutlineInputBorder())),
-        const SizedBox(height: 12),
-        TextField(controller: confirm, obscureText: true, decoration: const InputDecoration(labelText: 'Powtórz hasło', filled: true, fillColor: panel, border: OutlineInputBorder())),
-        if (message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message!, style: const TextStyle(color: Colors.orangeAccent))),
-        const SizedBox(height: 18),
-        SizedBox(width: double.infinity, child: ElevatedButton(
-          onPressed: busy ? null : savePassword,
-          style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
-          child: Text(busy ? 'ZAPISYWANIE…' : 'USTAW HASŁO'),
-        )),
-      ]),
-    ))),
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+    valueListenable: ApiSession.token,
+    builder: (context, token, _) => token == null ? const LoginPage() : const Dashboard(),
   );
 }
 
@@ -131,59 +106,60 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 class _LoginPageState extends State<LoginPage> {
-  final email = TextEditingController();
-  final password = TextEditingController();
-  bool busy = false;
+  final email=TextEditingController(), password=TextEditingController();
+  bool busy=false;
   String? message;
   Future<void> signIn() async {
-    setState(() { busy = true; message = null; });
-    try {
-      await Supabase.instance.client.auth.signInWithPassword(
-        email: email.text.trim(), password: password.text,
-      );
-    } on AuthException catch (e) {
-      setState(() => message = e.message);
-    } catch (_) {
-      setState(() => message = 'Nie udało się zalogować. Spróbuj ponownie.');
-    } finally { if (mounted) setState(() => busy = false); }
+    setState((){busy=true;message=null;});
+    try { await ApiSession.login(email.text.trim(),password.text); }
+    catch(e){if(mounted)setState(()=>message=e.toString().replaceFirst('Exception: ',''));}
+    finally{if(mounted)setState(()=>busy=false);}
   }
-  Future<void> resetPassword() async {
-    final address = email.text.trim();
-    if (address.isEmpty) { setState(() => message = 'Wpisz adres e-mail.'); return; }
-    try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(
-        address, redirectTo: 'pl.bttsduble://login-callback/',
-      );
-      setState(() => message = 'Wysłaliśmy wiadomość do ustawienia nowego hasła.');
-    } on AuthException catch (e) { setState(() => message = e.message); }
+  Future<void> register() async {
+    final e=TextEditingController(text:email.text.trim());
+    final code=TextEditingController(), pass=TextEditingController(), confirm=TextEditingController();
+    String? err;
+    await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
+      backgroundColor:panel,title:const Text('DOŁĄCZ Z KODEM ZAPROSZENIA'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:e,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'E-mail')),
+        TextField(controller:code,decoration:const InputDecoration(labelText:'Kod zaproszenia')),
+        TextField(controller:pass,obscureText:true,decoration:const InputDecoration(labelText:'Hasło (min. 10 znaków)')),
+        TextField(controller:confirm,obscureText:true,decoration:const InputDecoration(labelText:'Powtórz hasło')),
+        if(err!=null) Padding(padding:const EdgeInsets.only(top:10),child:Text(err!,style:const TextStyle(color:Colors.orangeAccent))),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
+        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:busy?null:() async {
+          if(pass.text.length<10||pass.text!=confirm.text){setDialog(()=>err='Hasło musi mieć min. 10 znaków i oba pola muszą być zgodne.');return;}
+          setDialog(()=>busy=true);
+          try{await ApiSession.register(e.text.trim(),code.text.trim(),pass.text);if(ctx.mounted)Navigator.pop(ctx);}
+          catch(ex){setDialog(()=>err=ex.toString().replaceFirst('Exception: ',''));}
+          finally{if(mounted)setState(()=>busy=false);}
+        },child:const Text('UTWÓRZ KONTO')),
+      ],
+    )));
+    e.dispose();code.dispose();pass.dispose();confirm.dispose();
   }
   @override
-  void dispose() { email.dispose(); password.dispose(); super.dispose(); }
+  void dispose(){email.dispose();password.dispose();super.dispose();}
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: bg,
-    body: SafeArea(child: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Text('🐂', style: TextStyle(fontSize: 58)),
-        const SizedBox(height: 8),
-        const Text('BTTS DUBLE', style: TextStyle(color: red, fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
-        const SizedBox(height: 8),
-        const Text('Prywatny dostęp tylko na zaproszenie', style: TextStyle(color: Colors.white60)),
-        const SizedBox(height: 28),
-        TextField(controller: email, keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'E-mail', filled: true, fillColor: panel, border: OutlineInputBorder())),
-        const SizedBox(height: 12),
-        TextField(controller: password, obscureText: true,
-          decoration: const InputDecoration(labelText: 'Hasło', filled: true, fillColor: panel, border: OutlineInputBorder()),
-          onSubmitted: (_) => busy ? null : signIn()),
-        if (message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message!, style: const TextStyle(color: Colors.orangeAccent))),
-        const SizedBox(height: 18),
-        SizedBox(width: double.infinity, child: ElevatedButton(
-          onPressed: busy ? null : signIn,
-          style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
-          child: Text(busy ? 'LOGOWANIE…' : 'ZALOGUJ SIĘ'))),
-        TextButton(onPressed: resetPassword, child: const Text('Nie pamiętam hasła', style: TextStyle(color: Colors.white70))),
+  Widget build(BuildContext context)=>Scaffold(
+    backgroundColor:bg,body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
+      child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+        const Text('🐂',style:TextStyle(fontSize:58)),
+        const SizedBox(height:8),
+        const Text('BTTS DUBLE',style:TextStyle(color:red,fontSize:26,fontWeight:FontWeight.w900,letterSpacing:1.5)),
+        const SizedBox(height:8),
+        const Text('Prywatny dostęp tylko na zaproszenie',style:TextStyle(color:Colors.white60)),
+        const SizedBox(height:28),
+        TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'E-mail',filled:true,fillColor:panel,border:OutlineInputBorder())),
+        const SizedBox(height:12),
+        TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Hasło',filled:true,fillColor:panel,border:OutlineInputBorder()),onSubmitted:(_)=>busy?null:signIn()),
+        if(message!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(message!,style:const TextStyle(color:Colors.orangeAccent))),
+        const SizedBox(height:18),
+        SizedBox(width:double.infinity,child:ElevatedButton(onPressed:busy?null:signIn,style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:14)),child:Text(busy?'LOGOWANIE…':'ZALOGUJ SIĘ'))),
+        TextButton(onPressed:busy?null:register,child:const Text('Mam kod zaproszenia',style:TextStyle(color:Colors.white70))),
       ]),
     ))),
   );
@@ -207,59 +183,38 @@ class _DashboardState extends State<Dashboard> {
   void initState() { super.initState(); refresh(); }
 
   Future<void> inviteFriend() async {
-    final controller = TextEditingController();
-    final address = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: panel,
-        title: const Text('ZAPROŚ ZNAJOMEGO'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'Adres e-mail'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('ANULUJ')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
-            style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white),
-            child: const Text('WYŚLIJ ZAPROSZENIE'),
-          ),
-        ],
-      ),
-    );
+    final controller=TextEditingController();
+    final address=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+      backgroundColor:panel,title:const Text('ZAPROŚ ZNAJOMEGO'),
+      content:TextField(controller:controller,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'Adres e-mail znajomego')),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
+        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:()=>Navigator.pop(ctx,controller.text.trim()),child:const Text('UTWÓRZ KOD')),
+      ],
+    ));
     controller.dispose();
-    if (address == null || address.isEmpty) return;
-    try {
-      await Supabase.instance.client.functions.invoke('invite-user', body: {'email': address});
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Zaproszenie zostało wysłane.')),
-      );
-    } on FunctionException catch (e) {
-      final detail = e.details?.toString() ?? e.reasonPhrase ?? 'Brak dostępu';
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Nie udało się zaprosić: $detail')),
-      );
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nie udało się wysłać zaproszenia.')),
-      );
-    }
+    if(address==null||address.isEmpty)return;
+    try{
+      final result=await ApiSession.invite(address);
+      final code=result['invite_code']?.toString()??'';
+      if(!mounted)return;
+      await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+        backgroundColor:panel,title:const Text('KOD ZAPROSZENIA GOTOWY'),
+        content:SelectableText('E-mail: $address\n\nKod do przekazania znajomemu:\n$code\n\nKod jest jednorazowy i ważny 7 dni. Przekaż go prywatnie. Aplikacja nie wysyła e-maili.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ZAMKNIJ'))],
+      ));
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}
   }
 
   Future<void> refresh() async {
-    setState(() { loading = true; error = null; });
-    try {
-      final row = await Supabase.instance.client
-          .from('mobile_feed').select('payload').eq('id', 1).single()
-          .timeout(const Duration(seconds: 15));
-      final decoded = row['payload'];
-      if (decoded is! Map<String,dynamic>) throw Exception('Nieprawidłowy format danych');
-      if (!mounted) return;
-      setState(() { feed = decoded; loading = false; });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() { error = 'Nie udało się pobrać danych. Sprawdź internet i spróbuj ponownie.'; loading = false; });
+    setState((){loading=true;error=null;});
+    try{
+      final decoded=await ApiSession.feed();
+      if(!mounted)return;
+      setState((){feed=decoded;loading=false;});
+    }catch(e){
+      if(!mounted)return;
+      setState((){error=e.toString().replaceFirst('Exception: ','');loading=false;});
     }
   }
 
@@ -279,7 +234,7 @@ class _DashboardState extends State<Dashboard> {
         actions: [
           IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
           IconButton(onPressed: inviteFriend, icon: const Icon(Icons.person_add_alt_1, color: red), tooltip: 'Zaproś znajomego'),
-          IconButton(onPressed: () => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
+          IconButton(onPressed: ApiSession.logout, icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
         ],
       ),
       body: SafeArea(child: Column(children: [
