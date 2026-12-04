@@ -92,7 +92,11 @@ jobs:
           CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
         run: |
           if [ -n "$CLOUDFLARE_API_URL" ] && [ -n "$CLOUDFLARE_FEED_PUBLISH_TOKEN" ]; then
-            python scripts/sync_cloudflare_state.py push
+            if [ -f data/state.json ]; then
+              python scripts/sync_cloudflare_state.py push
+            else
+              echo "No local state loaded; leaving private D1 state unchanged."
+            fi
           elif [ -f data/state.json ]; then
             echo "Cloudflare not configured yet; temporarily keeping legacy GitHub state persistence."
             git config user.name "github-actions[bot]"
