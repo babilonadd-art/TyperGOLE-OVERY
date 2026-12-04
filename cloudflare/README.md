@@ -11,6 +11,7 @@ Backend korzysta z Cloudflare Workers + D1. Pełny dokument `data/state.json` (t
 5. Otwórz bazę, przejdź do konsoli SQL i wykonaj po kolei całe pliki:
    - `cloudflare/migrations/0001_init.sql`
    - `cloudflare/migrations/0002_bot_state.sql`
+   - `cloudflare/migrations/0003_chunked_bot_state.sql`
 6. Wróć do Workera → **Settings → Bindings → Add → D1 database**. Nazwa zmiennej/binding: `DB`. Wybierz bazę `btts-duble`. Zapisz i ponownie Deploy.
 7. W Workerze → **Settings → Variables and Secrets** dodaj jako sekrety:
    - `ADMIN_EMAIL` — adres administratora;
