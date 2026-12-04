@@ -1,38 +1,46 @@
 # BTTS DUBLE — Cloudflare Free backend
 
-This backend is designed for a small private read-only audience. It uses Cloudflare Workers + D1 and has no Supabase dependency. It does not place bets and does not send push notifications.
+Prywatny backend dla małej grupy użytkowników. Wykorzystuje Cloudflare Workers + D1. Nie używa Supabase ani płatnego API sportowego. Worker nie stawia zakładów i nie wysyła powiadomień push.
 
-## Cloudflare resources (Free only)
+## Wdrożenie z telefonu — bez terminala
 
-1. Create a Cloudflare account and stay on the **Workers Free** plan. Do not enable paid Workers, paid D1, or Workers Paid.
-2. Create a D1 database named `btts-duble`.
-3. Copy the database ID into `cloudflare/wrangler.toml` in place of `SET_AFTER_CREATING_D1`.
-4. From the repository root, install Wrangler locally or use `npx wrangler`:
-   - `npx wrangler d1 migrations apply btts-duble --remote --config cloudflare/wrangler.toml`
-   - `npx wrangler secret put ADMIN_EMAIL --config cloudflare/wrangler.toml`
-   - `npx wrangler secret put ADMIN_PASSWORD --config cloudflare/wrangler.toml`
-   - `npx wrangler secret put SESSION_SECRET --config cloudflare/wrangler.toml` (use a long random value)
-   - `npx wrangler secret put FEED_PUBLISH_TOKEN --config cloudflare/wrangler.toml` (use a different long random value)
-   - `npx wrangler deploy --config cloudflare/wrangler.toml`
-5. Add GitHub Actions secret `CLOUDFLARE_API_URL` (the deployed Worker URL) and `CLOUDFLARE_FEED_PUBLISH_TOKEN` (same value as the Worker secret).
-6. The BTTS workflow posts the sanitized feed to the private Worker endpoint. The app reads it only after login.
+1. Otwórz https://dash.cloudflare.com/ i utwórz konto. Pozostań na planie **Free**. Nie wybieraj Workers Paid ani płatnego planu D1.
+2. W panelu wybierz **Workers & Pages → Create → Create Worker**. Nazwij go `btts-duble-api`, utwórz i otwórz edytor kodu.
+3. W repozytorium otwórz plik `cloudflare/src/index.ts`, skopiuj całą zawartość i wklej do edytora Workera, a następnie zapisz i wdroż.
+4. W Cloudflare przejdź do **Storage & databases → D1 SQL Database → Create database**. Nazwij bazę `btts-duble`.
+5. Otwórz nową bazę, przejdź do konsoli SQL i wykonaj całą zawartość pliku `cloudflare/migrations/0001_init.sql`.
+6. Wróć do Workera → **Settings → Bindings → Add → D1 database**. Ustaw nazwę zmiennej (binding) dokładnie `DB` i wybierz bazę `btts-duble`. Zapisz i ponownie wdroż Workera.
+7. W Workerze otwórz **Settings → Variables and Secrets** i dodaj jako sekrety (nie jako zwykłe tekstowe zmienne):
+   - `ADMIN_EMAIL` — Twój adres e-mail administratora;
+   - `ADMIN_PASSWORD` — mocne, unikalne hasło administratora;
+   - `SESSION_SECRET` — długi losowy sekret, minimum 32 losowe znaki;
+   - `FEED_PUBLISH_TOKEN` — inny, osobny długi losowy sekret.
+8. Zapisz i wdroż Workera ponownie. Jego adres będzie wyglądał podobnie do `https://btts-duble-api.<twoja-nazwa>.workers.dev`. Otwórz ten adres z końcówką `/health`; powinien zwrócić `{"ok":true,...}`.
+9. W GitHub → repozytorium → **Settings → Secrets and variables → Actions** dodaj:
+   - Repository variable `CLOUDFLARE_API_URL` — adres Workera bez końcowego ukośnika;
+   - Repository secret `CLOUDFLARE_FEED_PUBLISH_TOKEN` — dokładnie tę samą wartość co Workerowy `FEED_PUBLISH_TOKEN`.
+10. Po ustawieniu tych danych uruchom workflow **Build BTTS DUBLE Android APK** ponownie. Workflow bota opublikuje feed do Workera po zakończeniu udanego skanu.
 
-## Access model
+## Konfiguracja przez Wrangler (alternatywa)
 
-- The administrator signs in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` secrets.
-- In the app, the administrator creates a one-time invitation. The API returns an invite code; share it privately with the matching e-mail address. There is no email-sending service configured, so the app must not claim an email was sent.
-- A friend registers using that e-mail, the invite code and a password of at least 10 characters.
-- The administrator can revoke a member by e-mail. Revocation blocks subsequent logins; already-issued sessions expire within 7 days.
-- Passwords are stored as PBKDF2-SHA256 hashes with individual random salts. Session tokens are HMAC-signed and expire after 7 days. The publish token and admin credentials must never be embedded in the APK.
+Plik `wrangler.toml` zawiera szablon konfiguracji. Przy wdrożeniu z komputera utwórz D1, wstaw jego identyfikator w `database_id`, wykonaj migrację i ustaw te same cztery sekrety poleceniami Wrangler. Nie ma potrzeby korzystania z płatnych funkcji.
 
-## Data flow
+## Dostęp
 
-GitHub Actions bot -> `POST /internal/publish` with bearer publish token -> D1 row -> authenticated `GET /api/feed` -> Android app.
+- Administrator loguje się przez `ADMIN_EMAIL` i `ADMIN_PASSWORD`.
+- W aplikacji administrator tworzy zaproszenie dla konkretnego adresu e-mail.
+- Worker zwraca jednorazowy kod ważny 7 dni. Przekaż go znajomemu prywatnie — kod nie jest wysyłany automatycznie e-mailem.
+- Znajomy wybiera w aplikacji „Mam kod zaproszenia”, podaje ten sam e-mail, kod i własne hasło (minimum 10 znaków).
+- Konto członka można zablokować endpointem `POST /admin/revoke` (Bearer token administratora, JSON `{"email":"adres@example.com"}`). Blokada jest sprawdzana przy każdym żądaniu API.
 
-The public GitHub repository must not contain credentials. Do not publish a public JSON feed containing private picks. Cloudflare Free has finite quotas; this setup is intended for a small audience and does not guarantee unlimited usage or zero downtime.
+Hasła członków są przechowywane jako PBKDF2-SHA256 z osobnymi losowymi solami. Sesje są podpisane HMAC i ważne 7 dni. Sekret publikacji feedu i hasło administratora nigdy nie trafiają do APK.
 
-## Current limitations
+## Limity i koszty
 
-- No push notifications (Firebase not configured).
-- Invitation delivery is manual: copy the generated code and send it privately.
-- This folder provides the API and D1 schema. The Android client still needs its Supabase client replaced with the Cloudflare login/feed API before the app is ready to use.
+Używamy wyłącznie zasobów planu Free. Plan Free ma limity dzienne i magazynowe — nie jest bezlimitowy i nie daje gwarancji nieprzerwanej dostępności. Nie włączaj planu płatnego ani nie dodawaj płatnych usług.
+
+## Co nie jest jeszcze wdrożone
+
+- Powiadomienia push (wymaga osobnej konfiguracji Firebase).
+- Automatyczne wysyłanie zaproszeń i resetów haseł e-mailem — kody przekazuje się ręcznie.
+- Test end-to-end na rzeczywistym koncie Cloudflare; wymaga wdrożenia Workera i ustawienia sekretów.
