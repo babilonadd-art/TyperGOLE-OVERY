@@ -1,0 +1,115 @@
+interface Env {
+  DB: D1Database;
+  ADMIN_EMAIL: string;
+  ADMIN_PASSWORD: string;
+  SESSION_SECRET: string;
+  FEED_PUBLISH_TOKEN: string;
+  SESSION_TTL_SECONDS?: string;
+  INVITE_TTL_SECONDS?: string;
+  APP_NAME?: string;
+}
+type Claims = { sub: string; email: string; role: "admin" | "member"; exp: number };
+const encoder = new TextEncoder();
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
+    "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type",
+    "access-control-allow-methods": "GET,POST,OPTIONS" }
+});
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/") + "=".repeat((4-s.length%4)%4)), c=>c.charCodeAt(0));
+const random = (n=32) => { const a=new Uint8Array(n); crypto.getRandomValues(a); return b64(a); };
+const sha = async (s:string) => b64(new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(s))));
+async function passwordHash(password:string,salt:string) {
+  const key=await crypto.subtle.importKey("raw",encoder.encode(password),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:unb64(salt),iterations:150000,hash:"SHA-256"},key,256);
+  return b64(new Uint8Array(bits));
+}
+async function sign(payload:Claims,secret:string) {
+  const head=b64(encoder.encode(JSON.stringify({alg:"HS256",typ:"JWT"})));
+  const body=b64(encoder.encode(JSON.stringify(payload)));
+  const key=await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const sig=await crypto.subtle.sign("HMAC",key,encoder.encode(head+"."+body));
+  return head+"."+body+"."+b64(new Uint8Array(sig));
+}
+async function auth(req:Request,env:Env):Promise<Claims|null> {
+  const token=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"");
+  if(!token || !env.SESSION_SECRET) return null;
+  try {
+    const [h,p,s]=token.split(".");
+    const key=await crypto.subtle.importKey("raw",encoder.encode(env.SESSION_SECRET),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+    const ok=await crypto.subtle.verify("HMAC",key,unb64(s),encoder.encode(h+"."+p));
+    if(!ok) return null;
+    const c=JSON.parse(new TextDecoder().decode(unb64(p))) as Claims;
+    return c.exp>Date.now()/1000?c:null;
+  } catch { return null; }
+}
+async function issue(email:string,role:"admin"|"member",env:Env,id?:string) {
+  const ttl=Number(env.SESSION_TTL_SECONDS||604800);
+  return sign({sub:id||email.toLowerCase(),email,role,exp:Math.floor(Date.now()/1000)+ttl},env.SESSION_SECRET);
+}
+async function body(req:Request) { try { return await req.json() as Record<string,unknown>; } catch { return {}; } }
+function validEmail(v:unknown):v is string { return typeof v==="string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length<=254; }
+async function handle(req:Request,env:Env):Promise<Response> {
+  if(req.method==="OPTIONS") return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"authorization,content-type","access-control-allow-methods":"GET,POST,OPTIONS"}});
+  const url=new URL(req.url), path=url.pathname;
+  if(req.method==="GET" && path==="/health") return json({ok:true,service:"BTTS DUBLE API"});
+  if(req.method==="POST" && path==="/auth/login") {
+    const b=await body(req), email=String(b.email||"").trim().toLowerCase(), password=String(b.password||"");
+    if(!validEmail(email)||password.length<8) return json({error:"Nieprawidłowy e-mail lub hasło."},400);
+    if(email===env.ADMIN_EMAIL.toLowerCase() && password===env.ADMIN_PASSWORD) {
+      const token=await issue(email,"admin",env);
+      return json({token,user:{email,role:"admin"}});
+    }
+    const u=await env.DB.prepare("SELECT id,email,password_salt,password_hash,role,active FROM users WHERE email=? COLLATE NOCASE").bind(email).first<any>();
+    if(!u||u.active!==1||await passwordHash(password,u.password_salt)!==u.password_hash) return json({error:"Nieprawidłowy e-mail lub hasło."},401);
+    await env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(new Date().toISOString(),u.id).run();
+    return json({token:await issue(u.email,u.role,env,u.id),user:{email:u.email,role:u.role}});
+  }
+  if(req.method==="POST" && path==="/auth/register") {
+    const b=await body(req), email=String(b.email||"").trim().toLowerCase(), code=String(b.invite_code||""), password=String(b.password||"");
+    if(!validEmail(email)||password.length<10||password.length>256||code.length<20) return json({error:"Sprawdź e-mail, kod zaproszenia i hasło (min. 10 znaków)."},400);
+    const hash=await sha(code);
+    const invite=await env.DB.prepare("SELECT id,email,expires_at,used_at FROM invites WHERE token_hash=?").bind(hash).first<any>();
+    if(!invite||invite.used_at||invite.expires_at<Date.now()/1000||invite.email.toLowerCase()!==email) return json({error:"Kod zaproszenia jest nieprawidłowy lub wygasł."},403);
+    const salt=random(16), pwh=await passwordHash(password,salt), id=random(16);
+    try {
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO users (id,email,password_salt,password_hash,role) VALUES (?,?,?,?,'member')").bind(id,email,salt,pwh),
+        env.DB.prepare("UPDATE invites SET used_at=? WHERE id=? AND used_at IS NULL").bind(new Date().toISOString(),invite.id)
+      ]);
+    } catch { return json({error:"Konto dla tego adresu już istnieje albo kod został wykorzystany."},409); }
+    return json({token:await issue(email,"member",env,id),user:{email,role:"member"}},201);
+  }
+  if(req.method==="POST" && path==="/admin/invite") {
+    const c=await auth(req,env); if(!c||c.role!=="admin") return json({error:"Brak uprawnień administratora."},403);
+    const b=await body(req), email=String(b.email||"").trim().toLowerCase();
+    if(!validEmail(email)||email===env.ADMIN_EMAIL.toLowerCase()) return json({error:"Nieprawidłowy adres e-mail."},400);
+    const code=random(32), ttl=Number(env.INVITE_TTL_SECONDS||604800), id=random(16);
+    await env.DB.prepare("INSERT INTO invites (id,email,token_hash,expires_at) VALUES (?,?,?,?)").bind(id,email,await sha(code),Math.floor(Date.now()/1000)+ttl).run();
+    return json({email,invite_code:code,expires_in_seconds:ttl,delivery:"manual"},201);
+  }
+  if(req.method==="POST" && path==="/admin/revoke") {
+    const c=await auth(req,env); if(!c||c.role!=="admin") return json({error:"Brak uprawnień administratora."},403);
+    const b=await body(req), email=String(b.email||"").trim().toLowerCase();
+    if(!validEmail(email)||email===env.ADMIN_EMAIL.toLowerCase()) return json({error:"Nie można zablokować tego konta."},400);
+    const result=await env.DB.prepare("UPDATE users SET active=0 WHERE email=? COLLATE NOCASE").bind(email).run();
+    return json({revoked:result.meta.changes>0});
+  }
+  if(req.method==="GET" && path==="/api/feed") {
+    const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
+    const row=await env.DB.prepare("SELECT payload,updated_at FROM mobile_feed WHERE id=1").first<any>();
+    if(!row) return json({error:"Feed jeszcze nie został opublikowany.",doubles:[]},200);
+    try { return json(JSON.parse(row.payload)); } catch { return json({error:"Nieprawidłowe dane feedu."},500); }
+  }
+  if(req.method==="POST" && path==="/internal/publish") {
+    const supplied=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"")||"";
+    if(!env.FEED_PUBLISH_TOKEN||supplied!==env.FEED_PUBLISH_TOKEN) return json({error:"Unauthorized"},401);
+    const b=await body(req), payload=(b.payload&&typeof b.payload==="object")?b.payload:b;
+    const safe=JSON.stringify(payload);
+    if(safe.length>900000) return json({error:"Feed jest zbyt duży."},413);
+    await env.DB.prepare("INSERT INTO mobile_feed (id,payload,updated_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at").bind(safe,new Date().toISOString()).run();
+    return json({ok:true,bytes:safe.length});
+  }
+  return json({error:"Not found"},404);
+}
+export default { fetch(req:Request,env:Env) { return handle(req,env).catch(()=>json({error:"Błąd serwera."},500)); } };
