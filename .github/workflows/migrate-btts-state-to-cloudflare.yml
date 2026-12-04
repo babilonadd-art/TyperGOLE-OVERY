@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: typergole-btts-state-migration
+  group: typergole-btts-ft
   cancel-in-progress: false
 
 jobs:
