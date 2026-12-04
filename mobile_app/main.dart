@@ -190,8 +190,8 @@ class _DashboardState extends State<Dashboard> {
   static const _feedCacheKey = 'btts_mobile_feed_v1';
   static const _feedFetchedAtKey = 'btts_mobile_feed_fetched_at';
   static const _feedAttemptedAtKey = 'btts_mobile_feed_attempted_at';
-  static const _feedCacheTtl = Duration(minutes: 5);
-  static const _minimumManualRefreshGap = Duration(seconds: 60);
+  static const _feedCacheTtl = Duration(minutes: 15);
+  static const _minimumManualRefreshGap = Duration(minutes: 15);
 
   @override
   void initState() { super.initState(); loadCachedThenRefresh(); }
