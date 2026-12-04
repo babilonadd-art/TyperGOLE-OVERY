@@ -5,7 +5,7 @@ compatibility_date = "2026-12-04"
 [[d1_databases]]
 binding = "DB"
 database_name = "btts-duble"
-database_id = "SET_AFTER_CREATING_D1"
+database_id = "25106be2-635f-447e-857d-95cf4d4aceae"
 migrations_dir = "migrations"
 
 [vars]
