@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -45,7 +46,13 @@ class ApiSession {
     if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
     return Map<String,dynamic>.from(d as Map);
   }
-  static Future<void> logout() async { await _storage.delete(key:'session_token'); token.value=null; }
+  static Future<void> logout() async {
+    await _storage.delete(key:'session_token');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('btts_mobile_feed_v1');
+    await prefs.remove('btts_mobile_feed_fetched_at');
+    token.value = null;
+  }
 }
 
 Future<void> main() async {
@@ -179,8 +186,33 @@ class _DashboardState extends State<Dashboard> {
   List<Map<String, dynamic>> get doubles => (feed['doubles'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
   String get today => feed['today']?.toString() ?? DateTime.now().toIso8601String().substring(0,10);
 
+  static const _feedCacheKey = 'btts_mobile_feed_v1';
+  static const _feedFetchedAtKey = 'btts_mobile_feed_fetched_at';
+  static const _feedCacheTtl = Duration(minutes: 5);
+  static const _minimumManualRefreshGap = Duration(seconds: 60);
+
   @override
-  void initState() { super.initState(); refresh(); }
+  void initState() { super.initState(); loadCachedThenRefresh(); }
+
+  Future<void> loadCachedThenRefresh() async {
+    final prefs = await SharedPreferences.getInstance();
+    final cached = prefs.getString(_feedCacheKey);
+    if (cached != null) {
+      try {
+        final decoded = jsonDecode(cached);
+        if (decoded is Map<String, dynamic> && mounted) {
+          setState(() { feed = decoded; loading = false; error = null; });
+        }
+      } catch (_) {
+        await prefs.remove(_feedCacheKey);
+        await prefs.remove(_feedFetchedAtKey);
+      }
+    }
+    final fetchedAt = prefs.getInt(_feedFetchedAtKey);
+    final age = fetchedAt == null ? null : DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(fetchedAt));
+    if (age != null && age < _feedCacheTtl) return;
+    await refresh(force: false);
+  }
 
   Future<void> inviteFriend() async {
     final controller=TextEditingController();
@@ -206,15 +238,32 @@ class _DashboardState extends State<Dashboard> {
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool force = true}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final fetchedAt = prefs.getInt(_feedFetchedAtKey);
+    if (fetchedAt != null) {
+      final age = Duration(milliseconds: nowMs - fetchedAt);
+      if (!force && age < _feedCacheTtl) return;
+      if (force && age < _minimumManualRefreshGap) return;
+    }
+    if (!mounted) return;
     setState((){loading=true;error=null;});
     try{
       final decoded=await ApiSession.feed();
+      await prefs.setString(_feedCacheKey, jsonEncode(decoded));
+      await prefs.setInt(_feedFetchedAtKey, DateTime.now().millisecondsSinceEpoch);
       if(!mounted)return;
       setState((){feed=decoded;loading=false;});
     }catch(e){
       if(!mounted)return;
-      setState((){error=e.toString().replaceFirst('Exception: ','');loading=false;});
+      setState((){
+        error = feed.isEmpty ? e.toString().replaceFirst('Exception: ','') : null;
+        loading=false;
+      });
+      if (feed.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nie udało się odświeżyć. Wyświetlam ostatnio zapisane typy.')));
+      }
     }
   }
 
@@ -232,7 +281,7 @@ class _DashboardState extends State<Dashboard> {
           Text('DUBLE', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
         ]),
         actions: [
-          IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
+          IconButton(onPressed: loading ? null : () => refresh(force: true), icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
           IconButton(onPressed: inviteFriend, icon: const Icon(Icons.person_add_alt_1, color: red), tooltip: 'Zaproś znajomego'),
           IconButton(onPressed: ApiSession.logout, icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
         ],
