@@ -107,7 +107,7 @@ async function handle(req:Request,env:Env):Promise<Response> {
     try { return json(JSON.parse(row.payload)); } catch { return json({error:"Nieprawidłowe dane feedu."},500); }
   }
   if((req.method==="GET" || req.method==="PUT") && path==="/internal/state") {
-    const supplied=req.headers.get("authorization")?.replace(/^Bearer\\s+/i,"")||"";
+    const supplied=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"")||"";
     if(!env.FEED_PUBLISH_TOKEN||supplied!==env.FEED_PUBLISH_TOKEN) return json({error:"Unauthorized"},401);
     if(req.method==="GET") {
       const row=await env.DB.prepare("SELECT payload,updated_at FROM bot_state WHERE id=1").first<any>();
