@@ -110,19 +110,37 @@ async function handle(req:Request,env:Env):Promise<Response> {
     const supplied=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"")||"";
     if(!env.FEED_PUBLISH_TOKEN||supplied!==env.FEED_PUBLISH_TOKEN) return json({error:"Unauthorized"},401);
     if(req.method==="GET") {
-      const row=await env.DB.prepare("SELECT payload,updated_at FROM bot_state WHERE id=1").first<any>();
-      if(!row) return json({found:false});
-      try { return new Response(row.payload,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-state-updated-at":row.updated_at}}); }
-      catch { return json({error:"Nieprawidłowy stan bota."},500); }
+      const meta=await env.DB.prepare("SELECT updated_at,chunk_count FROM bot_state_meta WHERE id=1").first<any>();
+      if(!meta) return json({found:false});
+      const result=await env.DB.prepare("SELECT payload FROM bot_state_chunks ORDER BY seq").all<any>();
+      if(!result.success || result.results.length!==meta.chunk_count) return json({error:"Niekompletny zapis stanu BTTS w D1."},500);
+      const decoded=result.results.map((row:any)=>Uint8Array.from(atob(row.payload), (ch:string)=>ch.charCodeAt(0)));
+      const total=decoded.reduce((sum: number, part:Uint8Array)=>sum+part.length,0);
+      const bytes=new Uint8Array(total);
+      let offset=0;
+      for(const part of decoded){bytes.set(part,offset);offset+=part.length;}
+      return new Response(new TextDecoder().decode(bytes),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-state-updated-at":meta.updated_at}});
     }
     const raw=await req.text();
-    if(raw.length>4500000) return json({error:"Stan bota przekracza limit 4,5 MB."},413);
+    const bytes=encoder.encode(raw);
+    if(bytes.length>4500000) return json({error:"Stan bota przekracza limit 4,5 MB."},413);
     let parsed:any;
     try { parsed=JSON.parse(raw); } catch { return json({error:"Stan nie jest poprawnym JSON."},400); }
     if(!parsed || typeof parsed!=="object" || Array.isArray(parsed) || !Array.isArray(parsed.picks)) return json({error:"Nieprawidłowy format stanu bota."},400);
     const updated=new Date().toISOString();
-    await env.DB.prepare("INSERT INTO bot_state (id,payload,updated_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at").bind(JSON.stringify(parsed),updated).run();
-    return json({ok:true,bytes:raw.length,updated_at:updated});
+    const chunkSize=48*1024;
+    const statements:D1PreparedStatement[]=[env.DB.prepare("DELETE FROM bot_state_chunks")];
+    let seq=0;
+    for(let offset=0;offset<bytes.length;offset+=chunkSize){
+      const chunk=bytes.subarray(offset,Math.min(offset+chunkSize,bytes.length));
+      let binary="";
+      for(let i=0;i<chunk.length;i++) binary+=String.fromCharCode(chunk[i]);
+      const encoded=btoa(binary);
+      statements.push(env.DB.prepare("INSERT INTO bot_state_chunks (seq,payload) VALUES (?,?)").bind(seq++,encoded));
+    }
+    statements.push(env.DB.prepare("INSERT INTO bot_state_meta (id,updated_at,chunk_count) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,chunk_count=excluded.chunk_count").bind(updated,seq));
+    await env.DB.batch(statements);
+    return json({ok:true,bytes:bytes.length,chunks:seq,updated_at:updated});
   }
   if(req.method==="POST" && path==="/internal/publish") {
     const supplied=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"")||"";
