@@ -33,7 +33,7 @@ jobs:
         run: |
           cp mobile_app/main.dart mobile/lib/main.dart
           cd mobile
-          flutter pub add url_launcher supabase_flutter
+          flutter pub add url_launcher http flutter_secure_storage
           python - <<'PY'
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
@@ -51,8 +51,7 @@ jobs:
       - name: Build release APK
         working-directory: mobile
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          API_BASE_URL: ${{ vars.CLOUDFLARE_API_URL }}
         run: |
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
