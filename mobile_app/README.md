@@ -1,48 +1,45 @@
-# BTTS DUBLE — Android (prywatna wersja)
+# BTTS DUBLE — Android (Cloudflare Free)
 
-Aplikacja Flutter dla Androida: dzisiejsze duble BTTS, analiza, historia, odświeżanie danych i otwieranie linków do kursów. Aplikacja nie umieszcza tokenu Telegrama ani klucza service-role w APK.
+Prywatna aplikacja Android dla małej grupy użytkowników. Pokazuje opublikowane duble BTTS FT, analizę i historię. Nie zawiera tokenu Telegrama, klucza publikacji ani hasła administratora. Nie stawia zakładów.
 
-## Prywatność i dostęp
+## Backend
 
-- Aplikacja nie pobiera typów z publicznego pliku GitHub.
-- Logowanie odbywa się przez Supabase Auth (e-mail i hasło).
-- Rejestracja publiczna powinna być wyłączona w ustawieniach Supabase — konta tworzy się wyłącznie przez zaproszenie.
-- Tabela `mobile_feed` ma włączone RLS; zalogowani użytkownicy mogą tylko odczytywać dane. Zapis wykonuje wyłącznie workflow bota przez klucz service-role.
-- Funkcja `invite-user` sprawdza JWT i porównuje e-mail zalogowanej osoby z sekretem `ADMIN_EMAIL`. Tylko administrator może wysyłać zaproszenia.
-- Klucz anon/publishable w aplikacji jest identyfikatorem publicznym Supabase; bezpieczeństwo danych zapewniają RLS i brak uprawnień zapisu dla klientów. Klucz service-role nigdy nie może trafić do APK.
+Backend jest w katalogu `cloudflare/`:
+- Cloudflare Worker: logowanie, rejestracja z kodem, prywatny feed, zaproszenia i blokowanie kont.
+- Cloudflare D1: konta, jednorazowe zaproszenia i feed.
+- Hasła członków: PBKDF2-SHA256 + indywidualna sól.
+- Sesje: podpisane HMAC JWT, ważne 7 dni; blokada konta jest sprawdzana przy każdym żądaniu.
+- Publikacja z GitHub Actions: osobny sekret `CLOUDFLARE_FEED_PUBLISH_TOKEN`.
 
-## Jednorazowa konfiguracja prywatnego serwera
+Instrukcję wdrożenia i migracji znajdziesz w `cloudflare/README.md`.
 
-1. Utwórz projekt w Supabase.
-2. W SQL Editor wykonaj plik `supabase/migrations/202612040001_private_mobile_feed.sql`.
-3. W Authentication ustaw:
-   - Email provider włączony;
-   - publiczne sign-up wyłączone;
-   - w URL Configuration dodaj do Redirect URLs: `pl.bttsduble://login-callback/`.
-4. W Supabase Edge Functions ustaw sekret `ADMIN_EMAIL` na Twój adres e-mail. Zmienne `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY` są udostępniane funkcjom przez Supabase.
-5. Zainstaluj Supabase CLI i wdroż funkcję:
-   `supabase functions deploy invite-user`
-6. W GitHub → Settings → Secrets and variables → Actions dodaj:
-   - `SUPABASE_URL` — Project URL;
-   - `SUPABASE_ANON_KEY` — anon/publishable key;
-   - `SUPABASE_SERVICE_ROLE_KEY` — service-role key (wyłącznie sekret GitHub Actions).
-7. Uruchom workflow **Build BTTS DUBLE Android APK** ponownie, aby zbudować APK z adresem prywatnego serwera.
-8. Po scaleniu zmian do `main`, workflow BTTS będzie wysyłał przygotowany feed bezpośrednio do chronionej tabeli Supabase. Nie zapisuje prywatnych typów do publicznego pliku.
+## Konfiguracja GitHub
 
-## Zapraszanie znajomych
+Po wdrożeniu Workera dodaj:
+- Repository variable `CLOUDFLARE_API_URL` — pełny adres Worker, np. `https://btts-duble-api.<twoja-nazwa>.workers.dev`.
+- Repository secret `CLOUDFLARE_FEED_PUBLISH_TOKEN` — dokładnie ten sam sekret co `FEED_PUBLISH_TOKEN` w Workerze.
 
-Zaloguj się na konto administratora i użyj ikony „Zaproś znajomego” w aplikacji. Funkcja serwerowa wyśle zaproszenie na e-mail. Osoba zaproszona ustawia hasło z linku e-mail i loguje się w aplikacji.
+Workflow BTTS używa tych danych do publikacji prywatnego feedu do D1. Jeśli zmienne nie są ustawione, publikacja feedu jest pomijana — nie publikuje awaryjnie danych publicznie.
+
+Workflow budowania APK przekazuje sam adres API przez `--dart-define=API_BASE_URL`. Adres API nie jest sekretem. Token sesji jest przechowywany w Android Keystore przez `flutter_secure_storage`.
+
+## Administrator i znajomi
+
+1. Administrator loguje się adresem i hasłem zapisanymi jako sekrety Cloudflare `ADMIN_EMAIL` i `ADMIN_PASSWORD`.
+2. W aplikacji wybiera ikonę zaproszenia i wpisuje e-mail znajomego.
+3. Aplikacja tworzy jednorazowy kod ważny 7 dni. Administrator przekazuje go znajomemu prywatnym kanałem.
+4. Znajomy wybiera „Mam kod zaproszenia”, wpisuje ten sam e-mail, kod i własne hasło (minimum 10 znaków).
+5. Administrator może zablokować konto przez endpoint `POST /admin/revoke` (Bearer token administratora, JSON `{"email":"adres@example.com"}`).
+
+**Zaproszenia nie są wysyłane e-mailem automatycznie.** Nie skonfigurowano dostawcy poczty; kod należy przekazać ręcznie. Nie udostępniaj kodu publicznie.
 
 ## Budowanie APK
 
-GitHub Actions → **Build BTTS DUBLE Android APK** → Run workflow. Po zakończeniu pobierz artefakt **BTTS-DUBLE-Android-APK**. Artefakt jest przechowywany przez 30 dni.
+GitHub Actions → **Build BTTS DUBLE Android APK** → Run workflow. Artefakt pojawi się po poprawnym zakończeniu budowania. Jeżeli `CLOUDFLARE_API_URL` nie jest jeszcze ustawiony jako Repository variable, APK pokaże ekran konfiguracji zamiast logowania.
 
-## Stan wdrożenia
+## Ograniczenia
 
-Prywatny ekran logowania i bezpieczny odczyt Supabase są już dodane do kodu aplikacji. APK trzeba zbudować ponownie po ustawieniu sekretów i konfiguracji projektu Supabase.
-
-## Co nie jest jeszcze gotowe
-
-- Push notifications (wymaga osobnej konfiguracji Firebase).
-- Test rzeczywistego logowania i zaproszeń po podłączeniu projektu Supabase.
-- Końcowy test przepływu danych bota → prywatny Supabase → aplikacja po scaleniu PR.
+- Powiadomienia push nie są wdrożone.
+- Brak automatycznej wysyłki e-maili z zaproszeniem i resetem hasła.
+- Free plan Cloudflare ma limity; nie jest to usługa bez limitu ani gwarancja ciągłej dostępności.
+- Repozytorium jest publiczne. Nie umieszczaj w nim sekretów, prywatnych kodów zaproszeń ani prywatnych danych użytkowników.
