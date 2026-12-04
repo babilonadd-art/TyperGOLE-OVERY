@@ -45,8 +45,8 @@ Usunięcie pliku z bieżącej wersji repozytorium nie usuwa automatycznie jego s
 
 - Bot BTTS analizuje mecze i zapisuje pełny stan; aplikacja nigdy nie uruchamia skanera ani źródeł sportowych.
 - Po udanym skanie workflow uruchamia `scripts/publish_mobile_feed.py`, który grupuje wyłącznie kompletne, już wysłane duble (dokładnie dwa mecze na kupon) i publikuje mały, gotowy feed przez chroniony endpoint `/internal/publish`.
-- Aplikacja zapisuje ostatni feed lokalnie na urządzeniu. Przy ponownym otwarciu pokazuje zapisane typy i nie odpytuje serwera, jeśli dane są młodsze niż 5 minut.
-- Nie ma cyklicznego odpytywania w tle. Ręczne odświeżenie ma minimalny odstęp 60 sekund.
+- Aplikacja zapisuje ostatni feed lokalnie na urządzeniu. Przy ponownym otwarciu pokazuje zapisane typy i nie odpytuje serwera, jeśli dane są młodsze niż 15 minut.
+- Nie ma cyklicznego odpytywania w tle. Ręczne odświeżenie ma minimalny odstęp 15 minut.
 - Każdy użytkownik widzi tę samą opublikowaną paczkę; liczba użytkowników nie zwiększa liczby analiz meczów ani zapytań do źródeł sportowych.
 
 To ogranicza wywołania Workera do logowania, rejestracji, zaproszeń i rzeczywistych odświeżeń feedu. Limit 100 000 wywołań/dzień nadal obowiązuje — nie jest to gwarancja bezlimitowego działania.
