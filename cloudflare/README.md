@@ -1,0 +1,57 @@
+# BTTS DUBLE — Cloudflare Free: prywatny backend i migracja stanu
+
+Backend korzysta z Cloudflare Workers + D1. Pełny dokument `data/state.json` (typy, rozliczenia, blokady duplikatów, raporty i liczniki) jest przechowywany jako jeden rekord w prywatnej bazie D1. Aplikacja mobilna otrzymuje osobny, ograniczony feed dopiero po zalogowaniu.
+
+## Wdrożenie przez panel Cloudflare (można z telefonu)
+
+1. Zaloguj się do https://dash.cloudflare.com/ i pozostań na planie **Free**. Nie włączaj planu Workers Paid ani żadnych płatnych dodatków.
+2. Wejdź w **Workers & Pages → Create → Create Worker**, nazwij go `btts-duble-api`, utwórz i otwórz edytor.
+3. W GitHub otwórz `cloudflare/src/index.ts`, skopiuj całą zawartość do edytora Workera i kliknij Deploy.
+4. W Cloudflare otwórz **Storage & databases → D1 SQL Database → Create database**. Nazwa: `btts-duble`.
+5. Otwórz bazę, przejdź do konsoli SQL i wykonaj po kolei całe pliki:
+   - `cloudflare/migrations/0001_init.sql`
+   - `cloudflare/migrations/0002_bot_state.sql`
+6. Wróć do Workera → **Settings → Bindings → Add → D1 database**. Nazwa zmiennej/binding: `DB`. Wybierz bazę `btts-duble`. Zapisz i ponownie Deploy.
+7. W Workerze → **Settings → Variables and Secrets** dodaj jako sekrety:
+   - `ADMIN_EMAIL` — adres administratora;
+   - `ADMIN_PASSWORD` — mocne, unikalne hasło administratora;
+   - `SESSION_SECRET` — losowy, długi sekret (co najmniej 32 znaki);
+   - `FEED_PUBLISH_TOKEN` — drugi, inny losowy sekret.
+8. Zapisz i ponownie Deploy. Adres Workera będzie wyglądał np. `https://btts-duble-api.<konto>.workers.dev`. Test `/health` powinien zwrócić `ok:true`.
+
+## Podłączenie GitHub Actions
+
+W repozytorium GitHub otwórz **Settings → Secrets and variables → Actions** i dodaj:
+- Repository variable `CLOUDFLARE_API_URL` — adres Workera bez końcowego ukośnika.
+- Repository secret `CLOUDFLARE_FEED_PUBLISH_TOKEN` — dokładnie ta sama wartość co Workerowy sekret `FEED_PUBLISH_TOKEN`.
+
+## Jednorazowa migracja całego stanu
+
+Dopiero po wdrożeniu Workera, utworzeniu obu tabel i dodaniu powyższych danych:
+1. Otwórz GitHub → Actions → **Migrate BTTS state to private Cloudflare D1**.
+2. Kliknij **Run workflow** na gałęzi `main`.
+3. Workflow przesyła cały istniejący `data/state.json` do D1, pobiera go ponownie i sprawdza liczbę typów.
+4. Dopiero po poprawnej weryfikacji usuwa `data/state.json` z bieżącego drzewa publicznego repozytorium.
+5. Kolejne skany pobierają stan z D1; ważne blokady wysyłek są zapisywane do D1 przed wysłaniem wiadomości Telegram. Końcowy stan jest również synchronizowany po skanie. Gdy Cloudflare jest skonfigurowany, workflow nie zapisuje już zmian `data/state.json` do Git.
+
+**Nie uruchamiaj migracji przed skonfigurowaniem Workera i sekretów.** Jeśli nie ma danych dostępowych, workflow zakończy się błędem i nie usunie pliku.
+
+## Ważne ograniczenie prywatności historii Git
+
+Usunięcie pliku z bieżącej wersji repozytorium nie usuwa automatycznie jego starszych wersji z historii publicznych commitów. Dawne kopie `data/state.json` mogą nadal być dostępne przez historię Git. Aby ukryć również stare wersje, trzeba zmienić repozytorium na prywatne albo przeprowadzić kontrolowane przepisanie historii Git (zmienia to identyfikatory commitów i wpływa na wszystkie gałęzie/klony). Tego nie wykonuję bez osobnej zgody.
+
+## Koszty i limity
+
+Korzystamy z planu Cloudflare Free. Ma on limity dzienne i magazynowe, więc nie jest bezlimitowy i nie daje gwarancji 100% dostępności. Nie włączaj planu płatnego. Dla małej grupy tylko czytającej typy zużycie powinno być niewielkie.
+
+## Bezpieczeństwo
+
+- Klucz publikacji i hasło administratora są wyłącznie sekretami Cloudflare/GitHub, nigdy w APK.
+- Pełny stan bota dostępny jest tylko przez wewnętrzny endpoint z tokenem publikacji.
+- Feed mobilny jest osobno chroniony logowaniem użytkownika.
+- Hasła członków są haszowane PBKDF2-SHA256 z osobną solą; tokeny sesji są podpisane HMAC.
+- Kody zaproszeń są jednorazowe i przekazywane ręcznie.
+
+## Ograniczenia aplikacji
+
+Powiadomienia push i automatyczna wysyłka e-maili nie są wdrożone. APK wymaga działającego Workera i skonfigurowanego adresu API.
