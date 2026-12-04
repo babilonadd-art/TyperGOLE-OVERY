@@ -64,7 +64,7 @@ jobs:
             echo "SQLite history will be populated by the scheduled history workflow."
           fi
       - name: Scan and publish BTTS FT
-        timeout-minutes: 4
+        timeout-minutes: 8
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
