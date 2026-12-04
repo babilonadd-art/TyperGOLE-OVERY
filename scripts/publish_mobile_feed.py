@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish a minimal, privacy-safe BTTS feed for the companion mobile app."""
+"""Prepare a minimal BTTS feed for the authenticated Cloudflare mobile API."""
 import json
 import math
 from datetime import datetime
