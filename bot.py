@@ -8036,7 +8036,7 @@ def send_prematch_superbet_btts_picks(state):
     today = current.date()
     print(
         f"BTTS FT: skan wyłącznie dzisiejszych pozostałych meczów "
-        f"{today.isoformat()} (Europe/Warsaw); publikacja wyłącznie dubli, "
+        f"{today.isoformat()} (Europe/Warsaw); publikacja pojedynczych typów wyłącznie w aplikacji, "
         f"maks. {MAX_DAILY_BTTS_DOUBLES}/dzień.",
         flush=True,
     )
