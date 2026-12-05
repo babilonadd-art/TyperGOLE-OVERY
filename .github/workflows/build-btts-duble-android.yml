@@ -41,11 +41,23 @@ jobs:
           import os
 
           source = Image.open("/tmp/btts-issue-logo.png").convert("RGB")
-          # Original BTTS DUBEL banner from Issue #2, excluding Android status/navigation bars.
-          banner = source.crop((0, 340, 720, 728))
+          # Keep the bull artwork, remove the old "BTTS DUBLE" wordmark, and add only "BTTS".
+          from PIL import ImageDraw, ImageFont
+          banner = source.crop((0, 340, 720, 690))
+          draw = ImageDraw.Draw(banner)
+          draw.rectangle((0, 278, 720, 350), fill=(5, 5, 5))
+          try:
+              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
+          except OSError:
+              font = ImageFont.load_default()
+          label = "BTTS"
+          bounds = draw.textbbox((0, 0), label, font=font)
+          x = (720 - (bounds[2] - bounds[0])) // 2
+          y = 286
+          draw.text((x, y), label, font=font, fill=(227, 38, 54))
           assets = Path("mobile/assets")
           assets.mkdir(parents=True, exist_ok=True)
-          banner.save(assets / "btts_bull_logo.jpg", "JPEG", quality=92, optimize=True)
+          banner.save(assets / "btts_bull_logo.jpg", "JPEG", quality=94, optimize=True)
 
           # Use the same original artwork for the Android launcher icon, keeping the full banner visible.
           icon = Image.new("RGB", (512, 512), (5, 5, 5))
