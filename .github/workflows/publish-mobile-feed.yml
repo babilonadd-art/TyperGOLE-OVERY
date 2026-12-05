@@ -42,7 +42,7 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_URL" || (echo "Missing CLOUDFLARE_API_URL" >&2; exit 1)
           python scripts/sync_cloudflare_state.py pull
-      - name: Publish latest saved doubles to Android app
+      - name: Publish latest saved solo picks to Android app
         env:
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
           CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
