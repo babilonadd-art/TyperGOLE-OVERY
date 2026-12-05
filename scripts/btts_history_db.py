@@ -132,10 +132,14 @@ def refresh():
 
 
 def install():
-    """Make the persistent local history available to the existing BTTS model."""
+    """Make persistent history available without rebuilding the 28k-row merge per fixture."""
     original = bot.open_matchday_data
+    cached_data = None
 
     def with_sqlite_history(force_refresh=False):
+        nonlocal cached_data
+        if cached_data is not None and not force_refresh:
+            return cached_data
         try:
             data = original(force_refresh=force_refresh)
         except Exception as exc:
@@ -146,10 +150,10 @@ def install():
             data = dict(data)
             data["results"] = bot.merge_openfootball_history(data.get("results", []), local_rows)
             print(f"BTTS: dołączono {len(local_rows)} wyników z trwałej bazy SQLite.", flush=True)
-        return data
+        cached_data = data
+        return cached_data
 
     bot.open_matchday_data = with_sqlite_history
-
 
 if __name__ == "__main__":
     refresh()
