@@ -310,7 +310,7 @@ class _DashboardState extends State<Dashboard> {
               const SizedBox(height: 8),
               Text(titles[tab], style: const TextStyle(color: red, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2)),
               const SizedBox(height: 5),
-              const Text('BTTS DUBLE', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1)),
+              const Text('BTTS', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1)),
               const SizedBox(height: 3),
               Text('Aktualizacja: ${feed['updated_at'] ?? 'oczekuje na dane'}', style: const TextStyle(color: Colors.white60, fontSize: 10)),
             ]),
@@ -405,7 +405,9 @@ class _DashboardState extends State<Dashboard> {
   Widget _leg(Map<String,dynamic> p, {bool analysis = false}) {
     final kickoffRaw = (p['kickoff_time'] ?? p['kickoff'] ?? '').toString();
     final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
-    final time = kickoff != null ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}' : RegExp(r'^\\d{1,2}:\\d{2}
+    final time = kickoff != null
+        ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
+        : RegExp(r'^\\d{1,2}:\\d{2}$').hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
     final a = Map<String,dynamic>.from(p['analysis'] as Map? ?? {});
     final metrics = Map<String,dynamic>.from(a['metrics'] as Map? ?? {});
     final score = a['score'];
