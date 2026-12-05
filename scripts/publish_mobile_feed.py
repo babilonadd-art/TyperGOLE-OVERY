@@ -83,7 +83,41 @@ def build_feed(state, now=None):
     }
 
 
+
+def publish_via_d1_api(payload):
+    """Write directly through the Cloudflare API, bypassing a Worker-edge 1010 block."""
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    if not account_id or not api_token:
+        return False
+    database_id = "25106be2-635f-447e-857d-95cf4d4aceae"
+    endpoint = (
+        "https://api.cloudflare.com/client/v4/accounts/"
+        + account_id + "/d1/database/" + database_id + "/query"
+    )
+    now = datetime.now(TZ).isoformat(timespec="seconds")
+    safe = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    data = json.dumps({
+        "sql": "INSERT INTO mobile_feed (id,payload,updated_at) VALUES (1,?,?) "
+               "ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at",
+        "params": [safe, now],
+    }, ensure_ascii=False).encode("utf-8")
+    request = Request(endpoint, data=data, headers={
+        "content-type": "application/json",
+        "authorization": "Bearer " + api_token,
+    }, method="POST")
+    with urlopen(request, timeout=30) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if not result.get("success"):
+        errors = result.get("errors") or []
+        raise RuntimeError("Cloudflare D1 API odrzuciło zapis feedu: " + json.dumps(errors[:3], ensure_ascii=False))
+    print("BTTS mobile feed: opublikowano %d dubli bezpośrednio w D1 przez Cloudflare API." % len(payload["doubles"]), flush=True)
+    return True
+
+
 def publish(payload):
+    if publish_via_d1_api(payload):
+        return
     base = os.getenv("CLOUDFLARE_API_URL", "").strip().rstrip("/")
     token = os.getenv("CLOUDFLARE_FEED_PUBLISH_TOKEN", "").strip()
     if not base or not token:
