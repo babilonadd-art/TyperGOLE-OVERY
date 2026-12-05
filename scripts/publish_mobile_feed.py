@@ -1,66 +1,107 @@
 #!/usr/bin/env python3
-"""Publish a minimal, privacy-safe BTTS feed for the companion mobile app."""
+"""Build and publish the authenticated BTTS doubles feed from the private bot state."""
 import json
 import math
+import os
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
+from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 STATE = Path("data/state.json")
-OUT = Path("mobile_app/public/btts.json")
 TZ = ZoneInfo("Europe/Warsaw")
 
 
-def main():
-    state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
-    today = datetime.now(TZ).date().isoformat()
-    groups = {}
+def build_feed(state, now=None):
+    now = now or datetime.now(TZ)
+    groups = defaultdict(list)
     for pick in state.get("picks", []):
-        if (pick.get("market") != "BTTS_FT"
-                or pick.get("delivery_status", "sent") != "sent"
-                or pick.get("telegram_double_number") is None):
+        if not isinstance(pick, dict):
             continue
-        key = (pick.get("date") or "", str(pick.get("telegram_double_number")))
-        groups.setdefault(key, []).append(pick)
+        if pick.get("market") != "BTTS_FT" or pick.get("delivery_status", "sent") != "sent":
+            continue
+        message_id = pick.get("telegram_double_message_id")
+        if message_id:
+            groups[str(message_id)].append(pick)
 
     doubles = []
-    for (day, number), legs in groups.items():
-        legs.sort(key=lambda p: p.get("kickoff_time", ""))
-        if len(legs) < 2:
+    for message_id, legs in groups.items():
+        # A published coupon must contain exactly two real fixtures.
+        if len(legs) != 2:
             continue
+        legs.sort(key=lambda p: str(p.get("kickoff_time") or ""))
         odds = [float(p["odds"]) for p in legs if p.get("odds") is not None]
-        doubles.append({
-            "date": day,
-            "number": int(number) if number.isdigit() else number,
-            "status": "settled" if all(p.get("settled") for p in legs) else "pending",
-            "combined_odds": round(math.prod(odds), 2) if len(odds) == len(legs) else None,
-            "legs": [{
-                "home": p.get("home", ""), "away": p.get("away", ""),
-                "league": p.get("league", ""), "kickoff": p.get("kickoff_time", ""),
-                "odds": p.get("odds"), "odds_source": p.get("odds_source", ""),
-                "bet_url": p.get("bet_url", ""), "settled": bool(p.get("settled")),
-                "won": p.get("btts_double_leg_won"), "score": p.get("btts_double_leg_score"),
+        is_settled = all(bool(p.get("btts_double_leg_ready")) for p in legs)
+        mobile_legs = []
+        for p in legs:
+            analysis = p.get("analysis") or {}
+            mobile_legs.append({
+                "home": p.get("home", ""),
+                "away": p.get("away", ""),
+                "league": p.get("league", ""),
+                "kickoff": p.get("kickoff_time", ""),
+                "odds": p.get("odds"),
+                "odds_source": p.get("odds_source", ""),
+                "bet_url": p.get("bet_url", ""),
+                "settled": bool(p.get("btts_double_leg_ready")),
+                "won": p.get("btts_double_leg_won"),
+                "score": p.get("btts_double_leg_score") or p.get("settled_score"),
                 "analysis": {
-                    "score": (p.get("analysis") or {}).get("score"),
-                    "method": (p.get("analysis") or {}).get("method"),
-                    "metrics": (p.get("analysis") or {}).get("metrics", {}),
-                    "samples": (p.get("analysis") or {}).get("samples", {}),
+                    "score": analysis.get("score"),
+                    "method": analysis.get("method"),
+                    "metrics": analysis.get("metrics", {}),
+                    "samples": analysis.get("samples", {}),
                 },
-            } for p in legs],
+            })
+        doubles.append({
+            "date": legs[0].get("date", ""),
+            "number": legs[0].get("telegram_double_number") or 0,
+            "status": "settled" if is_settled else "pending",
+            "won": all(bool(p.get("btts_double_leg_won")) for p in legs) if is_settled else None,
+            "combined_odds": round(math.prod(odds), 2) if len(odds) == 2 else None,
+            "legs": mobile_legs,
         })
-    doubles.sort(key=lambda d: (d["date"], str(d["number"])), reverse=True)
-    payload = {
-        "schema_version": 1, "updated_at": datetime.now(TZ).isoformat(),
-        "today": today, "doubles": doubles,
+
+    doubles.sort(key=lambda d: (str(d["date"]), int(d["number"] or 0)), reverse=True)
+    return {
+        "schema_version": 1,
+        "updated_at": now.isoformat(timespec="seconds"),
+        "today": now.date().isoformat(),
+        "doubles": doubles,
         "summary": {
             "total": len(doubles),
             "settled": sum(d["status"] == "settled" for d in doubles),
             "pending": sum(d["status"] == "pending" for d in doubles),
         },
     }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"BTTS mobile feed: {len(doubles)} doubles; today={today}")
+
+
+def publish(payload):
+    base = os.getenv("CLOUDFLARE_API_URL", "").strip().rstrip("/")
+    token = os.getenv("CLOUDFLARE_FEED_PUBLISH_TOKEN", "").strip()
+    if not base or not token:
+        raise RuntimeError("Brak CLOUDFLARE_API_URL lub CLOUDFLARE_FEED_PUBLISH_TOKEN — feed nie został opublikowany.")
+    data = json.dumps({"payload": payload}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    request = Request(
+        base + "/internal/publish",
+        data=data,
+        headers={"content-type": "application/json", "authorization": "Bearer " + token},
+        method="POST",
+    )
+    with urlopen(request, timeout=30) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if not result.get("ok"):
+        raise RuntimeError("Cloudflare nie potwierdził publikacji feedu.")
+    print("BTTS mobile feed: opublikowano %d dubli (%s bajtów)." % (len(payload["doubles"]), result.get("bytes")), flush=True)
+
+
+def main():
+    if not STATE.exists():
+        raise SystemExit("Brak data/state.json — nie publikuję pustego feedu.")
+    state = json.loads(STATE.read_text(encoding="utf-8"))
+    payload = build_feed(state)
+    publish(payload)
 
 
 if __name__ == "__main__":
