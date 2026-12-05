@@ -8003,172 +8003,31 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         next_number += 1
         save_state(state)
 
-    # Only BTTS doubles are published. Never send a singles list or a separate
-    # value-opportunity message.
-    if not batch_picks:
-        print("BTTS DUBLE: brak nowych kandydatów do publikacji.", flush=True)
-        return
-
-    # Count already published doubles for this Warsaw-local day. Each Telegram
-    # poster has one message id shared by the two fixtures in that pair.
-    sent_double_ids = {
-        str(pick.get("telegram_double_message_id"))
-        for pick in state.get("picks", [])
-        if pick.get("date") == day_key
-        and pick.get("market") == BTTS_FT_MARKET
-        and pick.get("telegram_double_message_id")
-    }
-    counted_double_ids = {
-        str(pick.get("telegram_double_message_id"))
-        for pick in btts_ft_sent_picks_on_day(state, day_key)
-        if pick.get("telegram_double_message_id")
-    }
-    double_number_offset = len(sent_double_ids)
-    remaining_doubles = max(0, MAX_DAILY_BTTS_DOUBLES - len(counted_double_ids))
-    if remaining_doubles == 0:
-        print(
-            f"BTTS DUBLE: limit {MAX_DAILY_BTTS_DOUBLES}/{MAX_DAILY_BTTS_DOUBLES} wykorzystany "
-            f"dla {day_key}; pomijam kolejne publikacje.",
-            flush=True,
-        )
-        for pick in batch_picks:
-            if pick.get("delivery_status") != "sent":
-                pick["delivery_status"] = "not_published_daily_double_limit"
-        save_state(state)
-        return
-
-    def double_quality(pick):
-        metrics = (pick.get("analysis") or {}).get("metrics", {})
-        score = float(metrics.get("score_points") or 0)
-        probability = float(metrics.get("model_probability") or 0)
-        edge = float(metrics.get("value_edge") or 0)
-        reliability = float(metrics.get("sample_reliability") or 0)
-
-        # In market-only mode there is deliberately no historical sample.
-        # Admit a leg only when its standalone Superbet BTTS FT market is
-        # verified and its implied probability is at least 52% (odds <= 1.923).
-        # For legacy/statistical records retain the stricter sample-based gate.
-        market_only = (
-            (pick.get("analysis") or {}).get("method")
-            in {
-                "verified_market_only_no_team_history",
-                "verified_market_fallback_no_history_block",
-            }
-        )
-        if market_only:
-            passed = (
-                metrics.get("market_quote_verified") is True
-                and score >= 52.0
-                and probability >= 0.52
-            )
-        else:
-            passed = (
-                score >= 50.0
-                and probability >= 0.54
-                and reliability >= 0.50
-            )
-        return passed, score, probability, edge, reliability
-
-    double_pool = []
+    # SOLO mode: publish each verified pick to the Android app only.
+    # No doubles gate and no Telegram calls are allowed in this path.
+    published_at = now_local().isoformat()
     for pick in batch_picks:
-        passed, score, probability, edge, reliability = double_quality(pick)
-        print(
-            f"BTTS DUBLE GATE: {pick.get('home')} - {pick.get('away')}: "
-            f"{'PASS' if passed else 'REJECT'}; score={score:.1f}, "
-            f"P={probability:.1%}, edge={edge:.1%}, reliability={reliability:.2f}.",
-            flush=True,
-        )
-        if passed:
-            double_pool.append(pick)
+        pick["mobile_solo_publishable"] = True
+        pick["mobile_publishable"] = True
+        pick["delivery_channel"] = "app"
+        pick["delivery_status"] = "sent"
+        pick["sent_at"] = published_at
+    save_state(state)
 
-    double_picks = sorted(
-        double_pool,
-        key=lambda pick: (
-            -float((pick.get("analysis") or {}).get("metrics", {}).get("score_points") or 0),
-            -float((pick.get("analysis") or {}).get("metrics", {}).get("model_probability") or 0),
-            -float((pick.get("analysis") or {}).get("metrics", {}).get("value_edge") or 0),
-            kickoff_datetime({"kickoff_time": pick.get("kickoff_time")}) or now_local(),
-        ),
-    )[:remaining_doubles * 2]
-    total_doubles = len(double_picks) // 2
-    if total_doubles == 0:
-        print(
-            f"BTTS DUBLE: tylko {len(double_picks)}/2 wymaganych kandydatów przeszło próg jakości; "
-            "nie wysyłam niepełnego dubla.",
-            flush=True,
-        )
-        for pick in batch_picks:
-            if pick.get("delivery_status") != "sent":
-                pick["delivery_status"] = "not_selected_for_double"
-        save_state(state)
-        return
-
-    # Zapisz identyfikator dubla dla aplikacji PRZED jakąkolwiek próbą Telegrama.
-    # Feed mobilny nie może zależeć od tego, czy Telegram przyjmie wiadomość.
-    for double_index in range(total_doubles):
-        pair = double_picks[double_index * 2:double_index * 2 + 2]
-        absolute_double_number = double_number_offset + double_index + 1
-        mobile_key = f"{day_key}:{absolute_double_number}"
-        for pick in pair:
-            pick["mobile_double_key"] = mobile_key
-            pick["mobile_double_number"] = absolute_double_number
-            pick["mobile_publishable"] = True
-        save_state(state)
-
-    # Publish the prepared doubles to the Android feed before any Telegram call.
-    # The later workflow step retries publication if Cloudflare is temporarily unavailable.
     try:
         from scripts.publish_mobile_feed import build_feed, publish
-        publish(build_feed(state))
+        payload = build_feed(state)
+        publish(payload)
+        print(
+            f"BTTS SOLO: opublikowano {len(batch_picks)} pojedynczych typów w aplikacji; Telegram pominięty.",
+            flush=True,
+        )
     except Exception as exc:
-        print(f"BTTS mobile feed: publikacja przed Telegramem nieudana, wykona ją krok workflow: {type(exc).__name__}: {exc}", flush=True)
-
-    if total_doubles:
-        try:
-            telegram(
-                "━━━━━━━━━━━━━━━━━━\\n"
-                "🔥 <b>DUBLE DNIA BTTS</b> 🔥\\n"
-                "━━━━━━━━━━━━━━━━━━",
-                parse_mode="HTML",
-            )
-            print("WYSŁANO NAGŁÓWEK: DUBLE DNIA BTTS.", flush=True)
-        except Exception as exc:
-            print(f"Telegram: nagłówek dubli pominięty, aplikacja publikuje niezależnie: {type(exc).__name__}: {exc}", flush=True)
-
-    for double_index in range(total_doubles):
-        pair = double_picks[double_index * 2:double_index * 2 + 2]
-        try:
-            absolute_double_number = double_number_offset + double_index + 1
-            series_total = double_number_offset + total_doubles
-            if not TELEGRAM_TOKEN or not CHAT_ID:
-                raise RuntimeError("Brak konfiguracji Telegram — dubel pozostaje dostępny w aplikacji.")
-            double_message_id = send_btts_double_photo(
-                pair, absolute_double_number, series_total
-            )
-            sent_at = now_local().isoformat()
-            for pick in pair:
-                pick["telegram_double_number"] = absolute_double_number
-                pick["telegram_double_message_id"] = double_message_id
-                pick["telegram_double_sent_at"] = sent_at
-                pick["delivery_status"] = "sent"
-                pick["sent_at"] = sent_at
-            save_state(state)
-            print(
-                f"WYSŁANO BTTS DUBEL {absolute_double_number}/"
-                f"{series_total}: {pair[0].get('home')} - {pair[0].get('away')} + "
-                f"{pair[1].get('home')} - {pair[1].get('away')}; Telegram ID={double_message_id}.",
-                flush=True,
-            )
-            if double_index + 1 < total_doubles:
-                send_btts_double_spacer()
-                time.sleep(1.2)
-        except Exception as exc:
-            for pick in pair:
-                pick["delivery_status"] = "failed"
-                pick["delivery_error"] = f"{type(exc).__name__}: {exc}"
-            save_state(state)
-            print(f"BTTS DUBLE — wysyłka dubla nieudana: {type(exc).__name__}: {exc}", flush=True)
-            break
+        for pick in batch_picks:
+            pick["delivery_status"] = "pending"
+            pick["delivery_error"] = f"{type(exc).__name__}: {exc}"
+        save_state(state)
+        print(f"BTTS SOLO: publikacja do aplikacji nieudana: {type(exc).__name__}: {exc}", flush=True)
 
 
 def send_prematch_superbet_btts_picks(state):
