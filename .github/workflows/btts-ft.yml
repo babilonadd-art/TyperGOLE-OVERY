@@ -19,7 +19,7 @@ on:
         type: boolean
         default: true
   schedule:
-    - cron: "*/5 * * * *" # skan co 5 minut; kolejka nie przerywa trwającego skanu
+    - cron: "0 7,15 * * *" # dwa skany dziennie; bez zapychania kolejki Actions
 
 permissions:
   contents: write
@@ -33,7 +33,7 @@ concurrency:
 jobs:
   btts-ft:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -53,7 +53,7 @@ jobs:
       # Testy wykonujemy przy zmianach kodu i ręcznym Dry Run.
       # Nie uruchamiamy 90-sekundowego zestawu testów przed każdym skanem cron.
       - name: Run automated tests
-        if: github.event_name != 'schedule' && !(github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish manual BTTS doubles'))
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !contains(github.event.head_commit.message, 'workflow queue') && !contains(github.event.head_commit.message, 'Publish manual BTTS doubles'))
         run: python -m unittest discover -s tests -p "test_*.py"
       - name: Verify local BTTS SQLite database
         shell: bash
@@ -65,7 +65,7 @@ jobs:
           fi
       - name: Scan and publish BTTS FT
         id: scan_btts
-        timeout-minutes: 20
+        timeout-minutes: 10
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
