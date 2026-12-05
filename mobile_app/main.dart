@@ -299,6 +299,15 @@ class _DashboardState extends State<Dashboard> {
               borderRadius: BorderRadius.circular(17),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Center(
+                child: Image.asset(
+                  'assets/btts_bull_logo.jpg',
+                  width: 230,
+                  height: 104,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(titles[tab], style: const TextStyle(color: red, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2)),
               const SizedBox(height: 5),
               const Text('BTTS DUBLE', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1)),
