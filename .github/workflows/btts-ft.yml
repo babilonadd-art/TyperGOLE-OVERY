@@ -19,7 +19,7 @@ on:
         type: boolean
         default: true
   schedule:
-    - cron: "0 7,15 * * *" # dwa skany dziennie; bez zapychania kolejki Actions
+    - cron: "*/5 * * * *" # skan co 5 minut; kolejka nie przerywa trwającego skanu
 
 permissions:
   contents: write
@@ -33,7 +33,7 @@ concurrency:
 jobs:
   btts-ft:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -65,8 +65,7 @@ jobs:
           fi
       - name: Scan and publish BTTS FT
         id: scan_btts
-        timeout-minutes: 10
-        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+                if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
