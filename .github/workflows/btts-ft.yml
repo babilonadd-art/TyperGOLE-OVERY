@@ -25,12 +25,6 @@ on:
 permissions:
   contents: write
 
-# Jeden wspólny zamek dla cron, push i ręcznych uruchomień.
-# Zapobiega równoległemu wysłaniu tego samego dubla ze starego stanu data/state.json.
-concurrency:
-  group: typergole-btts-ft-mobile-feed-recovery
-  cancel-in-progress: false
-
 jobs:
   btts-ft:
     runs-on: ubuntu-latest
