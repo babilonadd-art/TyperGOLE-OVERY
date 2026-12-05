@@ -107,6 +107,8 @@ def main():
         raise SystemExit("Brak data/state.json — nie publikuję pustego feedu.")
     state = json.loads(STATE.read_text(encoding="utf-8"))
     payload = build_feed(state)
+    if not payload["doubles"]:
+        raise SystemExit("Brak gotowych dubli w stanie BTTS — pozostawiam dotychczasowy feed aplikacji bez zmian.")
     publish(payload)
 
 
