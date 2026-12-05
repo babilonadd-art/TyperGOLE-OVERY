@@ -8103,20 +8103,37 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
         save_state(state)
         return
 
+    # Zapisz identyfikator dubla dla aplikacji PRZED jakąkolwiek próbą Telegrama.
+    # Feed mobilny nie może zależeć od tego, czy Telegram przyjmie wiadomość.
+    for double_index in range(total_doubles):
+        pair = double_picks[double_index * 2:double_index * 2 + 2]
+        absolute_double_number = double_number_offset + double_index + 1
+        mobile_key = f"{day_key}:{absolute_double_number}"
+        for pick in pair:
+            pick["mobile_double_key"] = mobile_key
+            pick["mobile_double_number"] = absolute_double_number
+            pick["mobile_publishable"] = True
+        save_state(state)
+
     if total_doubles:
-        telegram(
-            "━━━━━━━━━━━━━━━━━━\\n"
-            "🔥 <b>DUBLE DNIA BTTS</b> 🔥\\n"
-            "━━━━━━━━━━━━━━━━━━",
-            parse_mode="HTML",
-        )
-        print("WYSŁANO NAGŁÓWEK: DUBLE DNIA BTTS.", flush=True)
+        try:
+            telegram(
+                "━━━━━━━━━━━━━━━━━━\\n"
+                "🔥 <b>DUBLE DNIA BTTS</b> 🔥\\n"
+                "━━━━━━━━━━━━━━━━━━",
+                parse_mode="HTML",
+            )
+            print("WYSŁANO NAGŁÓWEK: DUBLE DNIA BTTS.", flush=True)
+        except Exception as exc:
+            print(f"Telegram: nagłówek dubli pominięty, aplikacja publikuje niezależnie: {type(exc).__name__}: {exc}", flush=True)
 
     for double_index in range(total_doubles):
         pair = double_picks[double_index * 2:double_index * 2 + 2]
         try:
             absolute_double_number = double_number_offset + double_index + 1
             series_total = double_number_offset + total_doubles
+            if not TELEGRAM_TOKEN or not CHAT_ID:
+                raise RuntimeError("Brak konfiguracji Telegram — dubel pozostaje dostępny w aplikacji.")
             double_message_id = send_btts_double_photo(
                 pair, absolute_double_number, series_total
             )
@@ -8897,11 +8914,9 @@ def run_btts_ft():
         return
     print(
         f"Telegram secrets: token={'OK' if TELEGRAM_TOKEN else 'BRAK'}, "
-        f"chat_id={'OK' if CHAT_ID else 'BRAK'}",
+        f"chat_id={'OK' if CHAT_ID else 'BRAK'}; publikacja aplikacji działa niezależnie.",
         flush=True,
     )
-    if not TELEGRAM_TOKEN or not CHAT_ID:
-        raise RuntimeError("Brak TELEGRAM_BOT_TOKEN lub TELEGRAM_CHAT_ID w GitHub Secrets.")
     state = load_state()
     # Do not automatically republish old BTTS batches. The former repair routine
     # sent a fresh Telegram message for the same picks on scheduled scans, including
