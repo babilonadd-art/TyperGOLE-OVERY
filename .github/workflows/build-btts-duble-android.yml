@@ -1,0 +1,148 @@
+name: Build BTTS DUBLE Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - app/btts-duble-android
+    paths:
+      - 'mobile_app/**'
+      - '.github/workflows/build-btts-duble-android.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Test mobile feed publisher
+        run: python -m unittest discover -s tests -p "test_mobile_feed.py"
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android project
+        run: flutter create mobile --org pl.bttsduble --project-name btts_duble
+      - name: Download and prepare original BTTS bull logo
+        run: |
+          python -m pip install Pillow
+          curl -fL "https://github.com/user-attachments/assets/f879a56c-d93e-4c11-abb5-c8fe38aa6691" -o /tmp/btts-issue-logo.png
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import os
+
+          source = Image.open("/tmp/btts-issue-logo.png").convert("RGB")
+          # Keep the bull artwork, remove the old "BTTS DUBLE" wordmark, and add only "BTTS".
+          from PIL import ImageDraw, ImageFont
+          banner = source.crop((0, 340, 720, 690))
+          draw = ImageDraw.Draw(banner)
+          draw.rectangle((0, 278, 720, 350), fill=(5, 5, 5))
+          try:
+              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
+          except OSError:
+              font = ImageFont.load_default()
+          label = "BTTS"
+          bounds = draw.textbbox((0, 0), label, font=font)
+          x = (720 - (bounds[2] - bounds[0])) // 2
+          y = 286
+          draw.text((x, y), label, font=font, fill=(227, 38, 54))
+          assets = Path("mobile/assets")
+          assets.mkdir(parents=True, exist_ok=True)
+          banner.save(assets / "btts_bull_logo.jpg", "JPEG", quality=94, optimize=True)
+
+          # Use the same original artwork for the Android launcher icon, keeping the full banner visible.
+          icon = Image.new("RGB", (512, 512), (5, 5, 5))
+          fitted = banner.copy()
+          fitted.thumbnail((480, 290), Image.Resampling.LANCZOS)
+          icon.paste(fitted, ((512 - fitted.width) // 2, (512 - fitted.height) // 2))
+          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          for density, size in sizes.items():
+              target = Path(f"mobile/android/app/src/main/res/mipmap-{density}")
+              target.mkdir(parents=True, exist_ok=True)
+              rendered = icon.resize((size, size), Image.Resampling.LANCZOS)
+              rendered.save(target / "ic_launcher.png")
+              rendered.save(target / "ic_launcher_round.png")
+              rendered.save(target / "btts_bull_foreground.png")
+
+          # Android 8+ uses adaptive icons; replace Flutter's default launcher bird there too.
+          adaptive = Path("mobile/android/app/src/main/res/mipmap-anydpi-v26")
+          adaptive.mkdir(parents=True, exist_ok=True)
+          xml = """<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background>
+                  <color android:color="#050505" />
+              </background>
+              <foreground>
+                  <inset android:drawable="@mipmap/btts_bull_foreground" android:inset="8%" />
+              </foreground>
+          </adaptive-icon>
+          """
+          (adaptive / "ic_launcher.xml").write_text(xml)
+          (adaptive / "ic_launcher_round.xml").write_text(xml)
+          PY
+      - name: Install BTTS DUBLE app screen
+        run: |
+          cp mobile_app/main.dart mobile/lib/main.dart
+          cd mobile
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("pubspec.yaml")
+          s = p.read_text()
+          s = s.replace("  uses-material-design: true", "  uses-material-design: true\n\n  assets:\n    - assets/btts_bull_logo.jpg", 1)
+          p.write_text(s)
+          PY
+          flutter pub add url_launcher http flutter_secure_storage shared_preferences
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+          deep_link = """<intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="pl.bttsduble" android:host="login-callback" />
+                  </intent-filter>"""
+          s = s.replace("</activity>", deep_link + "\n            </activity>", 1)
+          p.write_text(s)
+          gradle = Path("android/app/build.gradle.kts")
+          if gradle.exists():
+              g = gradle.read_text()
+              g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+              gradle.write_text(g)
+          PY
+      - name: Validate backend URL
+        env:
+          API_BASE_URL: ${{ vars.CLOUDFLARE_API_URL }}
+        run: |
+          if [ -z "$API_BASE_URL" ]; then
+            echo "::error::Repository variable CLOUDFLARE_API_URL is empty. Set it before building the APK."
+            exit 1
+          fi
+          echo "Backend URL configured: $API_BASE_URL"
+      - name: Build release APK
+        working-directory: mobile
+        env:
+          API_BASE_URL: ${{ vars.CLOUDFLARE_API_URL }}
+        run: |
+          flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: btts-duble-latest
+          name: BTTS DUBLE Android
+          target_commitish: ${{ github.sha }}
+          body: "Najnowsza wersja aplikacji BTTS DUBLE na Androida. Pobierz plik app-release.apk."
+          files: mobile/build/app/outputs/flutter-apk/app-release.apk
+          overwrite_files: true
+          make_latest: true
+
