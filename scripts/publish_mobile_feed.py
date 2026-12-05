@@ -142,7 +142,7 @@ def build_feed(state, now=None):
 
 
 def publish_via_d1_api(payload):
-    """Write directly through the Cloudflare API, bypassing a Worker-edge 1010 block."""
+    """Publish through Cloudflare D1 API first; this avoids Worker-edge 1010 blocks on GitHub runners."""
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
     api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
     if not account_id or not api_token:
