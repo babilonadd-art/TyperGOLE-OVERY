@@ -134,7 +134,7 @@ jobs:
             echo "ERROR: no Cloudflare credentials and no local state file." >&2
             exit 1
           fi
-      - name: Publish BTTS doubles directly to the Android app
+      - name: Publish BTTS solo picks directly to the Android app
         if: always() && steps.persist_btts_state.outcome == 'success'
         env:
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
