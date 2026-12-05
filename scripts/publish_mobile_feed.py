@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and publish the authenticated BTTS doubles feed from the private bot state."""
+"""Build and publish the authenticated BTTS solo feed for the Android app."""
 import json
 import math
 import os
@@ -198,7 +198,7 @@ def publish(payload):
         raise
     if not result.get("ok"):
         raise RuntimeError("Cloudflare nie potwierdził publikacji feedu.")
-    print("BTTS mobile feed: opublikowano %d pojedynczych typów (%s bajtów)." % (len(payload["doubles"]), result.get("bytes")), flush=True)
+    print("BTTS mobile feed: opublikowano %d pojedynczych typów (%s bajtów)." % (len(payload.get("singles", [])), result.get("bytes")), flush=True)
 
 
 def main():
@@ -207,7 +207,8 @@ def main():
     state = json.loads(STATE.read_text(encoding="utf-8"))
     payload = build_feed(state)
     if not payload.get("singles"):
-        raise SystemExit("Brak pojedynczych typów BTTS w stanie — pozostawiam dotychczasowy feed aplikacji bez zmian.")
+        print("Brak nowych pojedynczych typów BTTS — feed aplikacji pozostaje bez zmian.", flush=True)
+        return
     publish(payload)
 
 
