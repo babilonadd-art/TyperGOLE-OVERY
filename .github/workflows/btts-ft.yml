@@ -70,6 +70,8 @@ jobs:
         env:
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
           CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "$CLOUDFLARE_API_URL" ] && [ -n "$CLOUDFLARE_FEED_PUBLISH_TOKEN" ]; then
             python scripts/sync_cloudflare_state.py pull && python scripts/publish_mobile_feed.py
@@ -96,6 +98,8 @@ jobs:
           BTTS_PUBLISH_MANUAL_DOUBLES: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish manual BTTS doubles') && '1' || '0' }}
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
           CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -o pipefail
           python btts_ft.py 2>&1 | tee btts_dry_run.log
@@ -113,6 +117,8 @@ jobs:
         env:
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
           CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "$CLOUDFLARE_API_URL" ] && [ -n "$CLOUDFLARE_FEED_PUBLISH_TOKEN" ]; then
             if [ -f data/state.json ]; then
@@ -139,6 +145,8 @@ jobs:
         env:
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
           CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           test -n "$CLOUDFLARE_API_URL" || (echo "Missing CLOUDFLARE_API_URL" >&2; exit 1)
           test -n "$CLOUDFLARE_FEED_PUBLISH_TOKEN" || (echo "Missing CLOUDFLARE_FEED_PUBLISH_TOKEN" >&2; exit 1)
