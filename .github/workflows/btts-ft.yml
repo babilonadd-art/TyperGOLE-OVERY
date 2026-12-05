@@ -20,7 +20,7 @@ on:
         type: boolean
         default: true
   schedule:
-    - cron: "*/5 * * * *" # skan co 5 minut; kolejka nie przerywa trwającego skanu
+    - cron: "*/15 * * * *" # ograniczony skan co 15 minut
 
 permissions:
   contents: write
@@ -29,11 +29,12 @@ permissions:
 # Zapobiega równoległemu wysłaniu tego samego dubla ze starego stanu data/state.json.
 concurrency:
   group: typergole-btts-ft-mobile-feed-recovery
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   btts-ft:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -85,6 +86,7 @@ jobs:
           echo
       - name: Scan and publish BTTS FT
         id: scan_btts
+        timeout-minutes: 8
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -133,7 +135,7 @@ jobs:
             exit 1
           fi
       - name: Publish BTTS doubles directly to the Android app
-        if: always() && steps.scan_btts.outcome == 'success' && steps.persist_btts_state.outcome == 'success'
+        if: always() && steps.persist_btts_state.outcome == 'success'
         env:
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
           CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
