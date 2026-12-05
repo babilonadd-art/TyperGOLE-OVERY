@@ -61,7 +61,12 @@ async function handle(req:Request,env:Env):Promise<Response> {
   if(req.method==="POST" && path==="/auth/login") {
     const b=await body(req), email=String(b.email||"").trim().toLowerCase(), password=String(b.password||"");
     if(!validEmail(email)||password.length<8) return json({error:"Nieprawidłowy e-mail lub hasło."},400);
-    if(email===env.ADMIN_EMAIL.toLowerCase() && password===env.ADMIN_PASSWORD) {
+    const adminEmail=(env.ADMIN_EMAIL||"").trim().toLowerCase();
+    if(!adminEmail || !env.ADMIN_PASSWORD || !env.SESSION_SECRET) {
+      console.error("BTTS DUBLE: missing ADMIN_EMAIL, ADMIN_PASSWORD or SESSION_SECRET binding");
+      return json({error:"Serwer nie ma pełnej konfiguracji administratora. Sprawdź sekrety Worker: ADMIN_EMAIL, ADMIN_PASSWORD i SESSION_SECRET."},503);
+    }
+    if(email===adminEmail && password===env.ADMIN_PASSWORD) {
       const token=await issue(email,"admin",env);
       return json({token,user:{email,role:"admin"}});
     }
@@ -153,4 +158,4 @@ async function handle(req:Request,env:Env):Promise<Response> {
   }
   return json({error:"Not found"},404);
 }
-export default { fetch(req:Request,env:Env) { return handle(req,env).catch(()=>json({error:"Błąd serwera."},500)); } };
+export default { fetch(req:Request,env:Env) { return handle(req,env).catch((error)=>{ console.error("BTTS DUBLE Worker request failed:",error); return json({error:"Błąd serwera. Szczegóły zapisano w logach Cloudflare."},500); }); } };
