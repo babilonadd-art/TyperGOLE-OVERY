@@ -31,10 +31,44 @@ jobs:
           channel: stable
       - name: Generate Android project
         run: flutter create mobile --org pl.bttsduble --project-name btts_duble
+      - name: Download and prepare original BTTS bull logo
+        run: |
+          python -m pip install Pillow
+          curl -fL "https://github.com/user-attachments/assets/f879a56c-d93e-4c11-abb5-c8fe38aa6691" -o /tmp/btts-issue-logo.png
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import os
+
+          source = Image.open("/tmp/btts-issue-logo.png").convert("RGB")
+          # Original BTTS DUBEL banner from Issue #2, excluding Android status/navigation bars.
+          banner = source.crop((0, 340, 720, 728))
+          assets = Path("mobile/assets")
+          assets.mkdir(parents=True, exist_ok=True)
+          banner.save(assets / "btts_bull_logo.jpg", "JPEG", quality=92, optimize=True)
+
+          # Use the same original artwork for the Android launcher icon, keeping the full banner visible.
+          icon = Image.new("RGB", (512, 512), (5, 5, 5))
+          fitted = banner.copy()
+          fitted.thumbnail((480, 290), Image.Resampling.LANCZOS)
+          icon.paste(fitted, ((512 - fitted.width) // 2, (512 - fitted.height) // 2))
+          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          for density, size in sizes.items():
+              target = Path(f"mobile/android/app/src/main/res/mipmap-{density}")
+              target.mkdir(parents=True, exist_ok=True)
+              icon.resize((size, size), Image.Resampling.LANCZOS).save(target / "ic_launcher.png")
+          PY
       - name: Install BTTS DUBLE app screen
         run: |
           cp mobile_app/main.dart mobile/lib/main.dart
           cd mobile
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("pubspec.yaml")
+          s = p.read_text()
+          s = s.replace("  uses-material-design: true", "  uses-material-design: true\n\n  assets:\n    - assets/btts_bull_logo.jpg", 1)
+          p.write_text(s)
+          PY
           flutter pub add url_launcher http flutter_secure_storage shared_preferences
           python - <<'PY'
           from pathlib import Path
