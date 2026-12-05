@@ -42,17 +42,30 @@ def build_feed(state, now=None):
         mobile_legs = []
         for p in legs:
             analysis = p.get("analysis") or {}
+            leg_settled = bool(p.get("btts_double_leg_ready") or p.get("settled"))
+            leg_won = p.get("btts_double_leg_won")
+            if leg_won is None and p.get("settled"):
+                leg_won = p.get("won")
+            leg_score = p.get("btts_double_leg_score") or p.get("settled_score")
+            leg_date = p.get("date") or legs[0].get("date", "")
+            leg_kickoff = p.get("kickoff_time", "")
             mobile_legs.append({
                 "home": p.get("home", ""),
                 "away": p.get("away", ""),
                 "league": p.get("league", ""),
-                "kickoff": p.get("kickoff_time", ""),
+                "date": leg_date,
+                "match_date": leg_date,
+                "kickoff": leg_kickoff,
+                "kickoff_time": leg_kickoff,
                 "odds": p.get("odds"),
                 "odds_source": p.get("odds_source", ""),
                 "bet_url": p.get("bet_url", ""),
-                "settled": bool(p.get("btts_double_leg_ready")),
-                "won": p.get("btts_double_leg_won"),
-                "score": p.get("btts_double_leg_score") or p.get("settled_score"),
+                "settled": leg_settled,
+                "won": leg_won,
+                "result_status": ("won" if leg_won is True else "lost" if leg_won is False else "pending") if leg_settled else "pending",
+                "result_label": ("WYGRANY" if leg_won is True else "PRZEGRANY" if leg_won is False else "OCZEKUJE") if leg_settled else "OCZEKUJE",
+                "score": leg_score,
+                "settled_at": p.get("btts_double_leg_ready_at") or p.get("settled_at") or "",
                 "analysis": {
                     "score": analysis.get("score"),
                     "method": analysis.get("method"),
@@ -62,8 +75,11 @@ def build_feed(state, now=None):
             })
         doubles.append({
             "date": legs[0].get("date", ""),
+            "match_date": legs[0].get("date", ""),
             "number": legs[0].get("mobile_double_number") or legs[0].get("telegram_double_number") or 0,
             "status": "settled" if is_settled else "pending",
+            "result_status": ("won" if all(bool(p.get("btts_double_leg_won")) for p in legs) else "lost") if is_settled else "pending",
+            "result_label": ("WYGRANY DUBEL" if all(bool(p.get("btts_double_leg_won")) for p in legs) else "PRZEGRANY DUBEL") if is_settled else "OCZEKUJE",
             "won": all(bool(p.get("btts_double_leg_won")) for p in legs) if is_settled else None,
             "combined_odds": round(math.prod(odds), 2) if len(odds) == 2 else None,
             "legs": mobile_legs,
