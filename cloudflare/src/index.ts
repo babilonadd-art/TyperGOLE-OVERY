@@ -69,7 +69,7 @@ async function handle(req:Request,env:Env):Promise<Response> {
     ];
     if(missingConfig.length) {
       console.error("BTTS DUBLE: missing administrator configuration:",missingConfig.join(", "));
-      return json({error:"Niepełna konfiguracja administratora.",missing:missingConfig},503);
+      return json({error:"Niepełna konfiguracja administratora: "+missingConfig.join(", ")},503);
     }
     if(email===adminEmail && password===env.ADMIN_PASSWORD) {
       const token=await issue(email,"admin",env);
