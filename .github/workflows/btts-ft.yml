@@ -27,7 +27,7 @@ permissions:
 # Jeden wspólny zamek dla cron, push i ręcznych uruchomień.
 # Zapobiega równoległemu wysłaniu tego samego dubla ze starego stanu data/state.json.
 concurrency:
-  group: typergole-btts-ft
+  group: typergole-btts-ft-recovery
   cancel-in-progress: false
 
 jobs:
