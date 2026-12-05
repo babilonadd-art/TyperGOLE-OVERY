@@ -184,7 +184,7 @@ class _DashboardState extends State<Dashboard> {
   bool loading = false;
   String? error;
   Map<String, dynamic> feed = {};
-  List<Map<String, dynamic>> get doubles => (feed['doubles'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+  List<Map<String, dynamic>> get singles => (feed['singles'] as List? ?? feed['picks'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
   String get today => feed['today']?.toString() ?? DateTime.now().toIso8601String().substring(0,10);
 
   static const _feedCacheKey = 'btts_mobile_feed_v1';
@@ -270,7 +270,7 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['DZISIEJSZE DUBLE', 'ANALIZA MECZÓW', 'HISTORIA', 'POWIADOMIENIA'];
+    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'HISTORIA SOLO', 'POWIADOMIENIA'];
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 18,
@@ -279,7 +279,7 @@ class _DashboardState extends State<Dashboard> {
           const SizedBox(width: 8),
           Text('BTTS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5)),
           SizedBox(width: 5),
-          Text('DUBLE', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+          Text('SOLO', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
         ]),
         actions: [
           IconButton(onPressed: loading ? null : () => refresh(force: true), icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
@@ -337,20 +337,20 @@ class _DashboardState extends State<Dashboard> {
     if (loading && feed.isEmpty) return const Center(child: CircularProgressIndicator(color: red));
     switch (tab) {
       case 0:
-        final todays = doubles.where((d) => d['date'] == today).toList();
-        return _list(todays, empty: 'Na dziś nie ma jeszcze opublikowanych dubli.');
+        final todays = singles.where((d) => (d['date'] ?? d['match_date']) == today).toList();
+        return _list(todays, empty: 'Na dziś nie ma jeszcze opublikowanych typów SOLO.');
       case 1:
-        final todays = doubles.where((d) => d['date'] == today).toList();
-        if (todays.isEmpty) return _message(Icons.query_stats, 'Analizy pojawią się po opublikowaniu dubli.', null, null);
+        final todays = singles.where((d) => (d['date'] ?? d['match_date']) == today).toList();
+        if (todays.isEmpty) return _message(Icons.query_stats, 'Analizy pojawią się po opublikowaniu typów SOLO.', null, null);
         return ListView(padding: const EdgeInsets.fromLTRB(16, 5, 16, 20), children: [
           for (final d in todays) ...[
-            _doubleCard(d, analysis: true),
+            _singleCard(d, analysis: true),
             const SizedBox(height: 12),
           ]
         ]);
       case 2:
-        final past = doubles.where((d) => d['date'] != today).toList();
-        return _list(past, empty: 'Historia rozliczonych dubli pojawi się tutaj.');
+        final past = singles.where((d) => (d['date'] ?? d['match_date']) != today).toList();
+        return _list(past, empty: 'Historia typów SOLO pojawi się tutaj.');
       default:
         return _message(Icons.notifications_active_outlined,
           'Powiadomienia push będą kolejnym etapem. Na razie możesz odświeżać aplikację przyciskiem u góry.',
@@ -364,41 +364,92 @@ class _DashboardState extends State<Dashboard> {
       color: red,
       onRefresh: refresh,
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 22), children: [
-        for (final d in items) ...[_doubleCard(d), const SizedBox(height: 12)]
+        for (final d in items) ...[_singleCard(d), const SizedBox(height: 12)]
       ]),
     );
   }
 
-  Widget _doubleCard(Map<String,dynamic> d, {bool analysis = false}) {
-    final legs = (d['legs'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
-    final status = d['status'] == 'settled' ? 'ROZLICZONY' : 'OCZEKUJE';
+  Widget _singleCard(Map<String,dynamic> p, {bool analysis = false}) {
+    final settled = p['settled'] == true;
+    final won = p['won'];
+    final status = !settled ? 'OCZEKUJE' : won == true ? 'WYGRANY' : won == false ? 'PRZEGRANY' : 'ROZLICZONY';
+    final statusColor = !settled ? Colors.orangeAccent : won == true ? Colors.greenAccent : won == false ? red : Colors.white70;
+    final date = (p['date'] ?? p['match_date'] ?? '').toString();
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Text('DUBEL #${d['number'] ?? '?'}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          Text('SOLO #${p['number'] ?? '?'}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1)),
           const Spacer(),
-          Text(status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: d['status'] == 'settled' ? Colors.greenAccent : Colors.orangeAccent)),
+          Text(status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: statusColor)),
         ]),
-        const SizedBox(height: 12),
-        for (var i=0; i<legs.length; i++) ...[
-          _leg(legs[i], analysis: analysis),
-          if (i != legs.length-1) const Divider(height: 20, color: Colors.white12),
+        if (date.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Text('DATA MECZU: $date', style: const TextStyle(color: Colors.white54, fontSize: 10)),
         ],
+        const SizedBox(height: 12),
+        _leg(p, analysis: analysis),
         const Divider(height: 24, color: Colors.white12),
         Row(children: [
-          const Text('KURS ŁĄCZNY', style: TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.bold)),
+          const Text('KURS BTTS FT', style: TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.bold)),
           const Spacer(),
-          Text(d['combined_odds']?.toString() ?? '—', style: const TextStyle(color: red, fontSize: 22, fontWeight: FontWeight.w900)),
+          Text(p['odds']?.toString() ?? '—', style: const TextStyle(color: red, fontSize: 22, fontWeight: FontWeight.w900)),
         ]),
+        if (settled && p['score'] != null && p['score'].toString().isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 5), child: Text('WYNIK: ${p['score']}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold))),
       ]),
     );
   }
 
   Widget _leg(Map<String,dynamic> p, {bool analysis = false}) {
-    final kickoff = DateTime.tryParse(p['kickoff']?.toString() ?? '')?.toLocal();
-    final time = kickoff == null ? 'Godzina nieznana' : '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}';
+    final kickoffRaw = (p['kickoff_time'] ?? p['kickoff'] ?? '').toString();
+    final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
+    final time = kickoff != null ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}' : RegExp(r'^\\d{1,2}:\\d{2}
+    final a = Map<String,dynamic>.from(p['analysis'] as Map? ?? {});
+    final metrics = Map<String,dynamic>.from(a['metrics'] as Map? ?? {});
+    final score = a['score'];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(p['league']?.toString().isNotEmpty == true ? p['league'].toString() : 'Liga niepodana',
+        style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 4),
+      Text('$time  ·  ${p['home'] ?? '—'} vs ${p['away'] ?? '—'}',
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 6),
+      Row(children: [
+        Text('BTTS FT  ·  kurs ${p['odds'] ?? '—'}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        const Spacer(),
+        if (p['settled'] == true) Text(p['score']?.toString() ?? 'ROZLICZONY', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+        if (p['bet_url']?.toString().startsWith('https://') == true)
+          TextButton(onPressed: () => launchUrl(Uri.parse(p['bet_url']), mode: LaunchMode.externalApplication), child: const Text('Kurs', style: TextStyle(color: red))),
+      ]),
+      if (analysis) ...[
+        const SizedBox(height: 7),
+        Text('Ocena modelu: ${score ?? 'brak'}  ·  Metoda: ${a['method'] ?? '—'}',
+          style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        const SizedBox(height: 3),
+        Text('Próba: dom ${(a['samples'] as Map?)?['home'] ?? 0}, wyjazd ${(a['samples'] as Map?)?['away'] ?? 0}',
+          style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        if (metrics['model_probability'] != null)
+          Text('Prawdopodobieństwo modelu: ${(100 * (metrics['model_probability'] as num)).toStringAsFixed(1)}%',
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
+      ],
+    ]);
+  }
+
+  Widget _message(IconData icon, String message, String? action, VoidCallback? callback) => Center(
+    child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 42, color: red),
+      const SizedBox(height: 14),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.5)),
+      if (action != null && callback != null) ...[
+        const SizedBox(height: 14),
+        ElevatedButton(onPressed: callback, style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white), child: Text(action)),
+      ],
+    ])),
+  );
+}
+).hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
     final a = Map<String,dynamic>.from(p['analysis'] as Map? ?? {});
     final metrics = Map<String,dynamic>.from(a['metrics'] as Map? ?? {});
     final score = a['score'];
