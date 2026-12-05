@@ -2,6 +2,12 @@ name: Deploy BTTS DUBLE Cloudflare Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "cloudflare/**"
+      - ".github/workflows/deploy-btts-duble-cloudflare.yml"
 
 permissions:
   contents: read
