@@ -63,6 +63,18 @@ jobs:
           else
             echo "SQLite history will be populated by the scheduled history workflow."
           fi
+      - name: Refresh the app from the last saved BTTS state
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_URL" ] && [ -n "$CLOUDFLARE_FEED_PUBLISH_TOKEN" ]; then
+            python scripts/sync_cloudflare_state.py pull && python scripts/publish_mobile_feed.py
+          else
+            echo "Cloudflare feed credentials are not configured."
+          fi
       - name: Scan and publish BTTS FT
         id: scan_btts
         timeout-minutes: 20
