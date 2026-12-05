@@ -56,7 +56,26 @@ jobs:
           for density, size in sizes.items():
               target = Path(f"mobile/android/app/src/main/res/mipmap-{density}")
               target.mkdir(parents=True, exist_ok=True)
-              icon.resize((size, size), Image.Resampling.LANCZOS).save(target / "ic_launcher.png")
+              rendered = icon.resize((size, size), Image.Resampling.LANCZOS)
+              rendered.save(target / "ic_launcher.png")
+              rendered.save(target / "ic_launcher_round.png")
+              rendered.save(target / "btts_bull_foreground.png")
+
+          # Android 8+ uses adaptive icons; replace Flutter's default launcher bird there too.
+          adaptive = Path("mobile/android/app/src/main/res/mipmap-anydpi-v26")
+          adaptive.mkdir(parents=True, exist_ok=True)
+          xml = """<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background>
+                  <color android:color="#050505" />
+              </background>
+              <foreground>
+                  <inset android:drawable="@mipmap/btts_bull_foreground" android:inset="8%" />
+              </foreground>
+          </adaptive-icon>
+          """
+          (adaptive / "ic_launcher.xml").write_text(xml)
+          (adaptive / "ic_launcher_round.xml").write_text(xml)
           PY
       - name: Install BTTS DUBLE app screen
         run: |
