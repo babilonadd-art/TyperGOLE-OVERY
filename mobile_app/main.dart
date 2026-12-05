@@ -66,7 +66,7 @@ class BttsDubleApp extends StatelessWidget {
   const BttsDubleApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'BTTS DUBLE',
+    title: 'BTTS',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       brightness: Brightness.dark,
@@ -91,7 +91,7 @@ class SetupRequired extends StatelessWidget {
     body: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
       Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 167, fit: BoxFit.contain),
       SizedBox(height: 12),
-      Text('BTTS DUBLE', style: TextStyle(color: red, fontSize: 24, fontWeight: FontWeight.w900)),
+      Text('BTTS', style: TextStyle(color: red, fontSize: 24, fontWeight: FontWeight.w900)),
       SizedBox(height: 12),
       Text('Prywatny serwer Cloudflare nie został jeszcze skonfigurowany. Aplikacja nie pobiera publicznego pliku z typami.',
         textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
@@ -157,7 +157,7 @@ class _LoginPageState extends State<LoginPage> {
       child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
         Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 167, fit: BoxFit.contain),
         const SizedBox(height:8),
-        const Text('BTTS DUBLE',style:TextStyle(color:red,fontSize:26,fontWeight:FontWeight.w900,letterSpacing:1.5)),
+        const Text('BTTS',style:TextStyle(color:red,fontSize:26,fontWeight:FontWeight.w900,letterSpacing:1.5)),
         const SizedBox(height:8),
         const Text('Prywatny dostęp tylko na zaproszenie',style:TextStyle(color:Colors.white60)),
         const SizedBox(height:28),
