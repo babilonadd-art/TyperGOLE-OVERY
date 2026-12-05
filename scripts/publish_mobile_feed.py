@@ -95,8 +95,16 @@ def publish(payload):
         headers={"content-type": "application/json", "authorization": "Bearer " + token},
         method="POST",
     )
-    with urlopen(request, timeout=30) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    try:
+        with urlopen(request, timeout=30) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        # Keep the actual Worker/Cloudflare response in Actions logs; never print secrets.
+        from urllib.error import HTTPError
+        if isinstance(exc, HTTPError):
+            detail = exc.read().decode("utf-8", errors="replace")[:2000]
+            print("Cloudflare publish HTTP %s; server response: %s" % (exc.code, detail), flush=True)
+        raise
     if not result.get("ok"):
         raise RuntimeError("Cloudflare nie potwierdził publikacji feedu.")
     print("BTTS mobile feed: opublikowano %d dubli (%s bajtów)." % (len(payload["doubles"]), result.get("bytes")), flush=True)
