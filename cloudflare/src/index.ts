@@ -62,9 +62,14 @@ async function handle(req:Request,env:Env):Promise<Response> {
     const b=await body(req), email=String(b.email||"").trim().toLowerCase(), password=String(b.password||"");
     if(!validEmail(email)||password.length<8) return json({error:"Nieprawidłowy e-mail lub hasło."},400);
     const adminEmail=(env.ADMIN_EMAIL||"").trim().toLowerCase();
-    if(!adminEmail || !env.ADMIN_PASSWORD || !env.SESSION_SECRET) {
-      console.error("BTTS DUBLE: missing ADMIN_EMAIL, ADMIN_PASSWORD or SESSION_SECRET binding");
-      return json({error:"Serwer nie ma pełnej konfiguracji administratora. Sprawdź sekrety Worker: ADMIN_EMAIL, ADMIN_PASSWORD i SESSION_SECRET."},503);
+    const missingConfig=[
+      ...(!adminEmail?["ADMIN_EMAIL"]:[]),
+      ...(!env.ADMIN_PASSWORD?["ADMIN_PASSWORD"]:[]),
+      ...(!(env.SESSION_SECRET||"").trim()?["SESSION_SECRET"]:[])
+    ];
+    if(missingConfig.length) {
+      console.error("BTTS DUBLE: missing administrator configuration:",missingConfig.join(", "));
+      return json({error:"Niepełna konfiguracja administratora.",missing:missingConfig},503);
     }
     if(email===adminEmail && password===env.ADMIN_PASSWORD) {
       const token=await issue(email,"admin",env);
