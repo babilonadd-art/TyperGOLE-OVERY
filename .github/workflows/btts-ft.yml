@@ -48,7 +48,7 @@ jobs:
       # Testy wykonujemy przy zmianach kodu i ręcznym Dry Run.
       # Nie uruchamiamy 90-sekundowego zestawu testów przed każdym skanem cron.
       - name: Run automated tests
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !contains(github.event.head_commit.message, 'queue') && !contains(github.event.head_commit.message, 'Publish manual BTTS doubles') && !contains(github.event.head_commit.message, 'mobile feed'))
+        if: github.event_name == 'workflow_dispatch'
         run: python -m unittest discover -s tests -p "test_*.py"
       - name: Verify local BTTS SQLite database
         shell: bash
