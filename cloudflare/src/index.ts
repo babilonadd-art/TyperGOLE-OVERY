@@ -58,6 +58,13 @@ async function handle(req:Request,env:Env):Promise<Response> {
   if(req.method==="OPTIONS") return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"authorization,content-type","access-control-allow-methods":"GET,POST,OPTIONS"}});
   const url=new URL(req.url), path=url.pathname;
   if(req.method==="GET" && path==="/health") return json({ok:true,service:"BTTS DUBLE API"});
+  if(req.method==="GET" && path==="/diagnostics/config") return json({
+    service:"BTTS DUBLE API",
+    admin_email_configured:Boolean((env.ADMIN_EMAIL||"").trim()),
+    admin_password_configured:Boolean(env.ADMIN_PASSWORD),
+    session_secret_configured:Boolean((env.SESSION_SECRET||"").trim()),
+    d1_bound:Boolean(env.DB)
+  });
   if(req.method==="POST" && path==="/auth/login") {
     const b=await body(req), email=String(b.email||"").trim().toLowerCase(), password=String(b.password||"");
     if(!validEmail(email)||password.length<8) return json({error:"Nieprawidłowy e-mail lub hasło."},400);
