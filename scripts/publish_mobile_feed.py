@@ -19,11 +19,17 @@ def build_feed(state, now=None):
     for pick in state.get("picks", []):
         if not isinstance(pick, dict):
             continue
-        if pick.get("market") != "BTTS_FT" or pick.get("delivery_status", "sent") != "sent":
+        if pick.get("market") != "BTTS_FT":
             continue
-        message_id = pick.get("telegram_double_message_id")
-        if message_id:
-            groups[str(message_id)].append(pick)
+        # New records are grouped by an app-owned key assigned before Telegram.
+        # Legacy records keep their historical Telegram message grouping.
+        mobile_key = pick.get("mobile_double_key")
+        if mobile_key and pick.get("mobile_publishable"):
+            groups["mobile:" + str(mobile_key)].append(pick)
+        elif pick.get("delivery_status", "sent") == "sent":
+            message_id = pick.get("telegram_double_message_id")
+            if message_id:
+                groups["telegram:" + str(message_id)].append(pick)
 
     doubles = []
     for message_id, legs in groups.items():
@@ -56,7 +62,7 @@ def build_feed(state, now=None):
             })
         doubles.append({
             "date": legs[0].get("date", ""),
-            "number": legs[0].get("telegram_double_number") or 0,
+            "number": legs[0].get("mobile_double_number") or legs[0].get("telegram_double_number") or 0,
             "status": "settled" if is_settled else "pending",
             "won": all(bool(p.get("btts_double_leg_won")) for p in legs) if is_settled else None,
             "combined_odds": round(math.prod(odds), 2) if len(odds) == 2 else None,
