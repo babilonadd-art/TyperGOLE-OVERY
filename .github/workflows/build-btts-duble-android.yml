@@ -55,6 +55,15 @@ jobs:
               g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
               gradle.write_text(g)
           PY
+      - name: Validate backend URL
+        env:
+          API_BASE_URL: ${{ vars.CLOUDFLARE_API_URL }}
+        run: |
+          if [ -z "$API_BASE_URL" ]; then
+            echo "::error::Repository variable CLOUDFLARE_API_URL is empty. Set it before building the APK."
+            exit 1
+          fi
+          echo "Backend URL configured: $API_BASE_URL"
       - name: Build release APK
         working-directory: mobile
         env:
