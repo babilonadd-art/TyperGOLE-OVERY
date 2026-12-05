@@ -48,4 +48,6 @@ jobs:
         env:
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
           CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: python scripts/publish_mobile_feed.py
