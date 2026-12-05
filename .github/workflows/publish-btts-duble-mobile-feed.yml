@@ -1,0 +1,51 @@
+name: Publish BTTS DUBLE mobile feed
+
+on:
+  workflow_run:
+    workflows:
+      - "TyperGOLE-OVERY — BTTS FT"
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: btts-duble-mobile-feed
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install bot dependencies
+        run: pip install -r requirements.txt
+      - name: Verify Cloudflare publishing configuration
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_URL" || (echo "Missing repository variable CLOUDFLARE_API_URL" >&2; exit 1)
+          test -n "$CLOUDFLARE_FEED_PUBLISH_TOKEN" || (echo "Missing repository secret CLOUDFLARE_FEED_PUBLISH_TOKEN" >&2; exit 1)
+      - name: Load latest private BTTS state from D1
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+        run: python scripts/sync_cloudflare_state.py pull
+      - name: Build and publish authenticated mobile feed
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+        run: python scripts/publish_mobile_feed.py
