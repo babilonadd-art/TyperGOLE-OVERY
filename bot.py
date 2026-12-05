@@ -8115,6 +8115,14 @@ def _send_prematch_superbet_btts_picks_for_date(state, scan_date, overnight_only
             pick["mobile_publishable"] = True
         save_state(state)
 
+    # Publish the prepared doubles to the Android feed before any Telegram call.
+    # The later workflow step retries publication if Cloudflare is temporarily unavailable.
+    try:
+        from scripts.publish_mobile_feed import build_feed, publish
+        publish(build_feed(state))
+    except Exception as exc:
+        print(f"BTTS mobile feed: publikacja przed Telegramem nieudana, wykona ją krok workflow: {type(exc).__name__}: {exc}", flush=True)
+
     if total_doubles:
         try:
             telegram(
