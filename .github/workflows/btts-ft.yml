@@ -87,6 +87,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Persist BTTS history privately in Cloudflare D1
+        id: persist_btts_state
         if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true) || github.event_name == 'push')
         env:
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
@@ -113,7 +114,7 @@ jobs:
             exit 1
           fi
       - name: Publish BTTS doubles directly to the Android app
-        if: success() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        if: always() && steps.scan_btts.outcome == 'success' && steps.persist_btts_state.outcome == 'success'
         env:
           CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
           CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
