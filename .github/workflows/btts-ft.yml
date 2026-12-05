@@ -27,7 +27,7 @@ permissions:
 # Jeden wspólny zamek dla cron, push i ręcznych uruchomień.
 # Zapobiega równoległemu wysłaniu tego samego dubla ze starego stanu data/state.json.
 concurrency:
-  group: typergole-btts-ft-recovery
+  group: typergole-btts-ft-mobile-feed-recovery
   cancel-in-progress: true
 
 jobs:
@@ -112,6 +112,16 @@ jobs:
             echo "ERROR: no Cloudflare credentials and no local state file." >&2
             exit 1
           fi
+      - name: Publish BTTS doubles directly to the Android app
+        if: success() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+          CLOUDFLARE_FEED_PUBLISH_TOKEN: ${{ secrets.CLOUDFLARE_FEED_PUBLISH_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_URL" || (echo "Missing CLOUDFLARE_API_URL" >&2; exit 1)
+          test -n "$CLOUDFLARE_FEED_PUBLISH_TOKEN" || (echo "Missing CLOUDFLARE_FEED_PUBLISH_TOKEN" >&2; exit 1)
+          python scripts/sync_cloudflare_state.py pull
+          python scripts/publish_mobile_feed.py
 
 # Manual BTTS doubles: publish four preselected pairs on the original bull poster; clean repeated Telegram messages.
 # Poster prints verified competition names; daily BTTS cap reset is applied on the next scan.
