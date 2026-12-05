@@ -86,15 +86,56 @@ def build_feed(state, now=None):
         })
 
     doubles.sort(key=lambda d: (str(d["date"]), int(d["number"] or 0)), reverse=True)
+    singles = []
+    for p in state.get("picks", []):
+        if not isinstance(p, dict) or p.get("market") != "BTTS_FT":
+            continue
+        if not p.get("mobile_solo_publishable"):
+            continue
+        analysis = p.get("analysis") or {}
+        settled = bool(p.get("settled"))
+        won = p.get("won") if settled else None
+        match_date = p.get("date") or ""
+        kickoff = p.get("kickoff_time") or ""
+        singles.append({
+            "id": str(p.get("key") or p.get("id") or ""),
+            "number": p.get("pick_number") or 0,
+            "home": p.get("home", ""),
+            "away": p.get("away", ""),
+            "league": p.get("league", ""),
+            "date": match_date,
+            "match_date": match_date,
+            "kickoff": kickoff,
+            "kickoff_time": kickoff,
+            "market": p.get("market", "BTTS_FT"),
+            "odds": p.get("odds"),
+            "odds_source": p.get("odds_source", ""),
+            "bet_url": p.get("bet_url", ""),
+            "settled": settled,
+            "won": won,
+            "result_status": ("won" if won is True else "lost" if won is False else "pending"),
+            "result_label": ("WYGRANY" if won is True else "PRZEGRANY" if won is False else "OCZEKUJE"),
+            "score": p.get("settled_score") or p.get("score") or "",
+            "settled_at": p.get("settled_at") or "",
+            "analysis": {
+                "score": analysis.get("score"),
+                "method": analysis.get("method"),
+                "metrics": analysis.get("metrics", {}),
+                "samples": analysis.get("samples", {}),
+            },
+        })
+    singles.sort(key=lambda p: (str(p["date"]), str(p["kickoff_time"]), int(p["number"] or 0)), reverse=True)
     return {
         "schema_version": 1,
         "updated_at": now.isoformat(timespec="seconds"),
         "today": now.date().isoformat(),
         "doubles": doubles,
+        "singles": singles,
+        "picks": singles,
         "summary": {
-            "total": len(doubles),
-            "settled": sum(d["status"] == "settled" for d in doubles),
-            "pending": sum(d["status"] == "pending" for d in doubles),
+            "total": len(singles),
+            "settled": sum(p["settled"] for p in singles),
+            "pending": sum(not p["settled"] for p in singles),
         },
     }
 
@@ -127,7 +168,7 @@ def publish_via_d1_api(payload):
     if not result.get("success"):
         errors = result.get("errors") or []
         raise RuntimeError("Cloudflare D1 API odrzuciło zapis feedu: " + json.dumps(errors[:3], ensure_ascii=False))
-    print("BTTS mobile feed: opublikowano %d dubli bezpośrednio w D1 przez Cloudflare API." % len(payload["doubles"]), flush=True)
+    print("BTTS mobile feed: opublikowano %d pojedynczych typów bezpośrednio w D1 przez Cloudflare API." % len(payload.get("singles", [])), flush=True)
     return True
 
 
@@ -157,7 +198,7 @@ def publish(payload):
         raise
     if not result.get("ok"):
         raise RuntimeError("Cloudflare nie potwierdził publikacji feedu.")
-    print("BTTS mobile feed: opublikowano %d dubli (%s bajtów)." % (len(payload["doubles"]), result.get("bytes")), flush=True)
+    print("BTTS mobile feed: opublikowano %d pojedynczych typów (%s bajtów)." % (len(payload["doubles"]), result.get("bytes")), flush=True)
 
 
 def main():
@@ -165,8 +206,8 @@ def main():
         raise SystemExit("Brak data/state.json — nie publikuję pustego feedu.")
     state = json.loads(STATE.read_text(encoding="utf-8"))
     payload = build_feed(state)
-    if not payload["doubles"]:
-        raise SystemExit("Brak gotowych dubli w stanie BTTS — pozostawiam dotychczasowy feed aplikacji bez zmian.")
+    if not payload.get("singles"):
+        raise SystemExit("Brak pojedynczych typów BTTS w stanie — pozostawiam dotychczasowy feed aplikacji bez zmian.")
     publish(payload)
 
 
