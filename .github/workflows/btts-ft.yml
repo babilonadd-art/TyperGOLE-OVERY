@@ -33,7 +33,7 @@ concurrency:
 jobs:
   btts-ft:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -64,7 +64,7 @@ jobs:
             echo "SQLite history will be populated by the scheduled history workflow."
           fi
       - name: Scan and publish BTTS FT
-        timeout-minutes: 8
+        timeout-minutes: 20
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
