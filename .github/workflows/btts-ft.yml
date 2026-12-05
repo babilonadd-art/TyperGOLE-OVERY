@@ -29,12 +29,11 @@ permissions:
 # Zapobiega równoległemu wysłaniu tego samego dubla ze starego stanu data/state.json.
 concurrency:
   group: typergole-btts-ft-mobile-feed-recovery
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   btts-ft:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -78,7 +77,6 @@ jobs:
           fi
       - name: Scan and publish BTTS FT
         id: scan_btts
-        timeout-minutes: 20
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
