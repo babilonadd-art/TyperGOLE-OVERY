@@ -63,7 +63,8 @@ async function handle(req:Request,env:Env):Promise<Response> {
     admin_email_configured:Boolean((env.ADMIN_EMAIL||"").trim()),
     admin_password_configured:Boolean(env.ADMIN_PASSWORD),
     session_secret_configured:Boolean((env.SESSION_SECRET||"").trim()),
-    d1_bound:Boolean(env.DB)
+    d1_bound:Boolean(env.DB),
+    feed_publish_token_configured:Boolean((env.FEED_PUBLISH_TOKEN||"").trim())
   });
   if(req.method==="POST" && path==="/auth/login") {
     const b=await body(req), email=String(b.email||"").trim().toLowerCase(), password=String(b.password||"");
