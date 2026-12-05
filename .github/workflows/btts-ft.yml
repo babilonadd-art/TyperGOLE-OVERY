@@ -75,6 +75,14 @@ jobs:
           else
             echo "Cloudflare feed credentials are not configured."
           fi
+      - name: Diagnose Cloudflare app publishing endpoint
+        if: always()
+        env:
+          CLOUDFLARE_API_URL: ${{ vars.CLOUDFLARE_API_URL }}
+        run: |
+          echo "Checking deployed BTTS Worker configuration (boolean flags only):"
+          curl -sS --max-time 15 "${CLOUDFLARE_API_URL}/diagnostics/config" || true
+          echo
       - name: Scan and publish BTTS FT
         id: scan_btts
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
