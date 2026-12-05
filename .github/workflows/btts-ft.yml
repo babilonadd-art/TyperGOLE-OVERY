@@ -28,7 +28,7 @@ permissions:
 # Zapobiega równoległemu wysłaniu tego samego dubla ze starego stanu data/state.json.
 concurrency:
   group: typergole-btts-ft-recovery
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   btts-ft:
