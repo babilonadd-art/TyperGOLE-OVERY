@@ -139,6 +139,8 @@ def build_feed(state, now=None):
         "summary": {
             "total": len(singles),
             "settled": sum(p["settled"] for p in singles),
+            "won": sum(p["settled"] and p["won"] is True for p in singles),
+            "lost": sum(p["settled"] and p["won"] is False for p in singles),
             "pending": sum(not p["settled"] for p in singles),
         },
     }
