@@ -373,7 +373,7 @@ class _LoginPageState extends State<LoginPage> {
       actions:[
         TextButton(onPressed:sending?null:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
         ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:sending?null:() async {
-          if(!RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(e.text.trim())||pass.text.length<10||pass.text!=confirm.text){
+          if(!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(e.text.trim())||pass.text.length<10||pass.text!=confirm.text){
             setDialog(()=>err='Podaj poprawny e-mail. Hasło musi mieć min. 10 znaków i oba pola muszą być zgodne.');return;
           }
           setDialog(()=>sending=true);
