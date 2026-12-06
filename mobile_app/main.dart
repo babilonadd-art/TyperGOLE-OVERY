@@ -670,33 +670,35 @@ class _DashboardState extends State<Dashboard> {
   }
 
   List<Map<String,dynamic>> _numberForDisplay(List<Map<String,dynamic>> items, {bool newestFirst = false}) {
-    final ordered = List<Map<String,dynamic>>.from(items);
-    ordered.sort((a, b) {
+    // Preserve the number assigned when the pick was published.
+    // Settlement status must never affect numbering or card order.
+    final numbered = <Map<String,dynamic>>[];
+    final fallbackCounters = <String,int>{};
+    for (final original in items) {
+      final item = Map<String,dynamic>.from(original);
+      final date = (item['date'] ?? item['match_date'] ?? '').toString();
+      final rawNumber = item['number'];
+      final existingNumber = rawNumber is num
+          ? rawNumber.toInt()
+          : int.tryParse(rawNumber?.toString() ?? '');
+      if (existingNumber != null && existingNumber > 0) {
+        item['number'] = existingNumber;
+      } else {
+        final next = (fallbackCounters[date] ?? 0) + 1;
+        fallbackCounters[date] = next;
+        item['number'] = next;
+      }
+      numbered.add(item);
+    }
+    numbered.sort((a, b) {
       final dateA = (a['date'] ?? a['match_date'] ?? '').toString();
       final dateB = (b['date'] ?? b['match_date'] ?? '').toString();
       final dateOrder = newestFirst ? dateB.compareTo(dateA) : dateA.compareTo(dateB);
       if (dateOrder != 0) return dateOrder;
-      final timeA = (a['kickoff_time'] ?? a['kickoff'] ?? '').toString();
-      final timeB = (b['kickoff_time'] ?? b['kickoff'] ?? '').toString();
-      final parsedA = DateTime.tryParse(timeA);
-      final parsedB = DateTime.tryParse(timeB);
-      if (parsedA != null && parsedB != null) return parsedA.compareTo(parsedB);
-      final timeOrder = timeA.compareTo(timeB);
-      if (timeOrder != 0) return timeOrder;
-      return (a['id'] ?? '').toString().compareTo((b['id'] ?? '').toString());
+      final numberA = (a['number'] as num).toInt();
+      final numberB = (b['number'] as num).toInt();
+      return numberA.compareTo(numberB);
     });
-    final numbered = <Map<String,dynamic>>[];
-    String? currentDate;
-    var dayNumber = 0;
-    for (final item in ordered) {
-      final date = (item['date'] ?? item['match_date'] ?? '').toString();
-      if (date != currentDate) {
-        currentDate = date;
-        dayNumber = 0;
-      }
-      dayNumber++;
-      numbered.add({...item, 'number': dayNumber});
-    }
     return numbered;
   }
 
