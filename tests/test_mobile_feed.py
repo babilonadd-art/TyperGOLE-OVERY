@@ -49,7 +49,7 @@ class MobileFeedTests(unittest.TestCase):
         feed = build_feed({"picks": [{
             "market": "BTTS_FT", "delivery_status": "sent",
             "date": "2026-12-03", "home": "Old Home", "away": "Old Away",
-            "settled": True, "won": False, "settled_score": "0:1",
+            "mobile_solo_publishable": True, "settled": True, "won": False, "settled_score": "0:1",
         }]}, datetime(2026, 12, 4, 12, 0, tzinfo=ZoneInfo("Europe/Warsaw")))
         item = feed["singles"][0]
         self.assertTrue(item["settled"])
