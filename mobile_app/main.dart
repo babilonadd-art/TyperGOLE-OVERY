@@ -89,7 +89,7 @@ class SetupRequired extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: bg,
     body: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 167, fit: BoxFit.contain),
+      Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 254, fit: BoxFit.contain),
       SizedBox(height: 12),
       Text('BTTS', style: TextStyle(color: red, fontSize: 24, fontWeight: FontWeight.w900)),
       SizedBox(height: 12),
@@ -155,7 +155,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context)=>Scaffold(
     backgroundColor:bg,body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
       child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-        Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 167, fit: BoxFit.contain),
+        Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 254, fit: BoxFit.contain),
         const SizedBox(height:8),
         const Text('BTTS',style:TextStyle(color:red,fontSize:26,fontWeight:FontWeight.w900,letterSpacing:1.5)),
         const SizedBox(height:8),
@@ -275,7 +275,7 @@ class _DashboardState extends State<Dashboard> {
       appBar: AppBar(
         titleSpacing: 18,
         title: Row(children: [
-          Image.asset('assets/btts_bull_logo.jpg', width: 62, height: 42, fit: BoxFit.contain),
+          Image.asset('assets/btts_bull_logo.jpg', width: 62, height: 52, fit: BoxFit.contain),
           const SizedBox(width: 8),
           Text('BTTS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5)),
           SizedBox(width: 5),
@@ -303,7 +303,7 @@ class _DashboardState extends State<Dashboard> {
                 child: Image.asset(
                   'assets/btts_bull_logo.jpg',
                   width: 230,
-                  height: 104,
+                  height: 188,
                   fit: BoxFit.contain,
                 ),
               ),
