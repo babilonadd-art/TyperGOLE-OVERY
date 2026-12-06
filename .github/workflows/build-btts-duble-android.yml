@@ -131,21 +131,32 @@ jobs:
           p.write_text(s)
           gradle = Path("android/app/build.gradle.kts")
           if gradle.exists():
+              import re
               g = gradle.read_text()
               g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
               g = g.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 37")
+
+              # Enable Java 8+ library desugaring in the Android app module.
               if "isCoreLibraryDesugaringEnabled = true" not in g:
-                  g = g.replace(
-                      "compileOptions {",
-                      "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
-                      1
+                  g, count = re.subn(
+                      r"compileOptions\\s*\\{",
+                      "compileOptions {\\n        isCoreLibraryDesugaringEnabled = true",
+                      g,
+                      count=1
                   )
-              if "coreLibraryDesugaring(" not in g:
-                  g = g.replace(
-                      "dependencies {",
-                      'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")',
-                      1
-                  )
+                  if count != 1:
+                      raise SystemExit("Could not locate compileOptions block in app/build.gradle.kts")
+
+              dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")'
+              if dependency not in g:
+                  match = re.search(r"dependencies\\s*\\{", g)
+                  if match:
+                      g = g[:match.end()] + "\\n    " + dependency + g[match.end():]
+                  else:
+                      g += "\\n\\ndependencies {\\n    " + dependency + "\\n}\\n"
+
+              if "isCoreLibraryDesugaringEnabled = true" not in g or dependency not in g:
+                  raise SystemExit("Core library desugaring configuration was not applied")
               gradle.write_text(g)
           PY
       - name: Validate backend URL
