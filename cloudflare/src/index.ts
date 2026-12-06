@@ -142,7 +142,7 @@ async function handle(req:Request,env:Env):Promise<Response> {
       const token=await issue(email,"admin",env,admin.id,deviceId);
       return json({token,user:{email,role:"admin"}});
     }
-    const u=await env.DB.prepare("SELECT id,email,password_salt,password_hash,role,active FROM users WHERE email=? COLLATE NOCASE").bind(email).first<any>();
+    const u=await env.DB.prepare("SELECT id,email,password_salt,password_hash,role,active,email_verified FROM users WHERE email=? COLLATE NOCASE").bind(email).first<any>();
     if(!u||u.active!==1||await passwordHash(password,u.password_salt)!==u.password_hash) return json({error:"Nieprawidłowy e-mail lub hasło."},401);
     if(Number(u.email_verified??1)!==1) return json({error:"Potwierdź adres e-mail. Sprawdź skrzynkę odbiorczą i folder SPAM."},403);
     const deviceId=String(b.device_id||"");
