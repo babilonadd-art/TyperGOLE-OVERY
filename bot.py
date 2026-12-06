@@ -3706,12 +3706,17 @@ def settle_picks(state, allowed_markets=None):
             continue
         if pick.get("delivery_status", "sent") != "sent":
             continue
-        # BTTS rozliczamy wyłącznie dla meczów faktycznie opublikowanych w dub lu.
-        # Nie próbuj odpowiadać na zbiorczą listę singli ani na usunięty post.
-        if pick.get("market") == BTTS_FT_MARKET and not pick.get("telegram_double_message_id"):
+        # BTTS SOLO picks are delivered only to the Android app and intentionally
+        # have no Telegram message ID. Legacy double picks still require their
+        # original Telegram coupon ID before they can be settled.
+        if (
+            pick.get("market") == BTTS_FT_MARKET
+            and not pick.get("telegram_double_message_id")
+            and not pick.get("mobile_solo_publishable")
+        ):
             print(
                 f"POMINIĘTO ROZLICZENIE BTTS — {pick.get('home')} - {pick.get('away')}: "
-                "brak identyfikatora opublikowanego dubla Telegram.",
+                "brak identyfikatora kuponu Telegram dla starego trybu dubli.",
                 flush=True,
             )
             continue
@@ -3735,11 +3740,12 @@ def settle_picks(state, allowed_markets=None):
                 save_state(state)
         # BTTS FT is published as a two-leg poster; reply to that shared post.
         reply_target_id = (
-            pick.get("telegram_double_message_id")
-            if pick.get("market") == BTTS_FT_MARKET
+            None if pick.get("market") == BTTS_FT_MARKET and pick.get("mobile_solo_publishable")
+            else pick.get("telegram_double_message_id") if pick.get("market") == BTTS_FT_MARKET
             else pick.get("telegram_message_id")
         )
-        if not reply_target_id:
+        # App-only SOLO picks are settled in state/feed without sending a Telegram reply.
+        if not reply_target_id and not pick.get("mobile_solo_publishable"):
             print(
                 f"ROZLICZENIE WSTRZYMANE — {pick.get('home')} - {pick.get('away')}: ",
                 "brak identyfikatora oryginalnego posta Telegram.",
