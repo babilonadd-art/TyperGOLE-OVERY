@@ -1,5 +1,6 @@
 interface Env {
   DB: D1Database;
+  CHAT_ROOM: DurableObjectNamespace;
   ADMIN_EMAIL: string;
   ADMIN_PASSWORD: string;
   SESSION_SECRET: string;
@@ -124,6 +125,13 @@ async function handle(req:Request,env:Env):Promise<Response> {
     if(!row) return json({error:"Feed jeszcze nie został opublikowany.",doubles:[]},200);
     try { return json(JSON.parse(row.payload)); } catch { return json({error:"Nieprawidłowe dane feedu."},500); }
   }
+  if(req.method==="GET" && path==="/api/chat/live") {
+    const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
+    const id=env.CHAT_ROOM.idFromName("global");
+    const target=new URL("https://chat-room/live");
+    target.searchParams.set("user",c.sub);
+    return env.CHAT_ROOM.get(id).fetch(new Request(target.toString(),req));
+  }
   if(req.method==="GET" && path==="/api/chat") {
     const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
     const rows=await env.DB.prepare("SELECT id,nickname,message,created_at FROM chat_messages WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 80").all<any>();
@@ -141,6 +149,12 @@ async function handle(req:Request,env:Env):Promise<Response> {
     if(recent && Date.now()-Date.parse(recent.created_at)<3000) return json({error:"Odczekaj chwilę przed kolejną wiadomością."},429);
     const result=await env.DB.prepare("INSERT INTO chat_messages (user_id,nickname,message) VALUES (?,?,?)").bind(c.sub,nickname,message).run();
     const row=await env.DB.prepare("SELECT id,nickname,message,created_at FROM chat_messages WHERE id=?").bind(result.meta.last_row_id).first<any>();
+    try {
+      const room=env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName("global"));
+      await room.fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:row})});
+    } catch(error) {
+      console.error("BTTS chat live broadcast failed; message remains saved in D1:",error);
+    }
     return json({message:row},201);
   }
   if((req.method==="GET" || req.method==="PUT") && path==="/internal/state") {
@@ -191,3 +205,45 @@ async function handle(req:Request,env:Env):Promise<Response> {
   return json({error:"Not found"},404);
 }
 export default { fetch(req:Request,env:Env) { return handle(req,env).catch((error)=>{ console.error("BTTS DUBLE Worker request failed:",error); return json({error:"Błąd serwera. Szczegóły zapisano w logach Cloudflare."},500); }); } };
+
+
+export class ChatRoom {
+  constructor(private state: DurableObjectState, private env: Env) {}
+
+  private broadcast(data: unknown) {
+    const payload=JSON.stringify(data);
+    const sockets=this.state.getWebSockets();
+    for(const socket of sockets) {
+      try { socket.send(payload); } catch { /* a closing socket is ignored */ }
+    }
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url=new URL(request.url);
+    if(request.method==="POST" && url.pathname==="/broadcast") {
+      const data=await request.json() as {message?:unknown};
+      if(data.message) this.broadcast({type:"message",message:data.message});
+      return new Response(null,{status:204});
+    }
+    if(request.method==="GET" && url.pathname==="/live") {
+      if(request.headers.get("Upgrade")?.toLowerCase()!=="websocket") {
+        return new Response("WebSocket upgrade required",{status:426});
+      }
+      if(!url.searchParams.get("user")) return new Response("Unauthorized",{status:401});
+      const pair=new WebSocketPair();
+      const client=pair[0], server=pair[1];
+      this.state.acceptWebSocket(server);
+      this.broadcast({type:"presence",active_users:this.state.getWebSockets().length});
+      return new Response(null,{status:101,webSocket:client});
+    }
+    return new Response("Not found",{status:404});
+  }
+
+  webSocketClose(_socket: WebSocket) {
+    this.broadcast({type:"presence",active_users:this.state.getWebSockets().length});
+  }
+
+  webSocketError(_socket: WebSocket) {
+    this.broadcast({type:"presence",active_users:this.state.getWebSockets().length});
+  }
+}
