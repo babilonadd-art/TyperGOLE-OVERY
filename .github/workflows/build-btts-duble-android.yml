@@ -33,7 +33,7 @@ jobs:
           channel: stable
       - name: Generate Android project
         run: flutter create mobile --org pl.bttsduble --project-name btts_duble
-      - name: Prepare full crowned bull artwork without old lettering
+      - name: Prepare the complete original crowned bull artwork
         run: |
           python -m pip install Pillow numpy
           curl -fL "https://github.com/user-attachments/assets/f879a56c-d93e-4c11-abb5-c8fe38aa6691" -o /tmp/btts-issue-logo.png
@@ -43,46 +43,41 @@ jobs:
           import numpy as np
 
           source = Image.open("/tmp/btts-issue-logo.png").convert("RGB")
-          # The issue image is a phone screenshot. This crop contains the complete
-          # crowned bull (both horns, head and shoulders), not the old wordmark.
-          bull = source.crop((205, 343, 675, 730))
-          # The source poster printed BTTS/DUBEL over the left shoulder. Rebuild
-          # that obscured shoulder by mirroring the clean right shoulder texture.
-          patch = bull.crop((270, 140, 460, 387)).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-          patch = patch.resize((190, 247), Image.Resampling.LANCZOS)
-          base = np.asarray(bull).copy()
-          reflected = np.asarray(patch)
-          yy, xx = np.mgrid[0:247, 0:190]
-          edge = np.minimum.reduce([
-              xx / 18.0, (190 - xx) / 20.0,
-              yy / 14.0, (247 - yy) / 18.0,
-              np.ones_like(xx, dtype=float)
-          ])
-          alpha = np.clip(edge, 0.0, 1.0)[..., None]
-          region = base[140:387, 0:190].astype(float)
-          base[140:387, 0:190] = np.clip(region * (1.0 - alpha) + reflected * alpha, 0, 255).astype("uint8")
-          bull = Image.fromarray(base)
+          # Original artwork area. Rebuild only the left shoulder hidden by the
+          # old BTTS/DUBEL lettering, mirroring the clean right shoulder texture.
+          bull = source.crop((120, 343, 720, 720))
+          pixels = np.asarray(bull).copy()
+          right = Image.fromarray(pixels[:, 300:600]).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+          reflected = np.asarray(right)
+          alpha = np.ones((pixels.shape[0], 300, 1), dtype=np.float32)
+          for x in range(270, 300):
+              alpha[:, x, 0] = (300 - x) / 30.0
+          left = pixels[:, :300].astype(float)
+          pixels[:, :300] = np.clip(left * (1.0 - alpha) + reflected * alpha, 0, 255).astype("uint8")
+          bull = Image.fromarray(pixels)
 
-          # A tall enough canvas keeps the entire animal visible on login, home
-          # screen and launcher. Only the clean BTTS wordmark is added.
-          banner = Image.new("RGB", (720, 590), (5, 5, 7))
-          bull = bull.resize((600, 494), Image.Resampling.LANCZOS)
-          banner.paste(bull, ((720 - bull.width) // 2, 0))
+          # Add breathing room around horns and shoulders: no tight crop
+          # and no black rectangle over the bull.
+          padded = Image.new("RGB", (bull.width + 40, bull.height + 48), (5, 5, 7))
+          padded.paste(bull, (20, 24))
+          padded.thumbnail((680, 420), Image.Resampling.LANCZOS)
+          banner = Image.new("RGB", (720, 520), (5, 5, 7))
+          banner.paste(padded, ((720 - padded.width) // 2, 10))
           draw = ImageDraw.Draw(banner)
-          draw.line((155, 505, 565, 505), fill=(227, 38, 54), width=4)
           try:
-              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
+              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 48)
           except OSError:
               font = ImageFont.load_default()
           label = "BTTS"
           bounds = draw.textbbox((0, 0), label, font=font)
           x = (720 - (bounds[2] - bounds[0])) // 2
-          draw.text((x, 516), label, font=font, fill=(227, 38, 54))
+          draw.text((x, 455), label, font=font, fill=(227, 38, 54))
+
           assets = Path("mobile/assets")
           assets.mkdir(parents=True, exist_ok=True)
           banner.save(assets / "btts_bull_logo.jpg", "JPEG", quality=96, optimize=True)
 
-          # Square launcher icon uses contain scaling, never a center crop.
+          # Launcher artwork is contained in the square canvas, never center-cropped.
           icon = Image.new("RGB", (512, 512), (5, 5, 7))
           fitted = banner.copy()
           fitted.thumbnail((492, 492), Image.Resampling.LANCZOS)
