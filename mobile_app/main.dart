@@ -49,16 +49,16 @@ class ApiSession {
     return Map<String,dynamic>.from(d as Map);
   }
   static Future<Map<String,dynamic>> chatMessages() async {
-    final r=await http.get(Uri.parse('\${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'authorization':'Bearer \${token.value}'}).timeout(const Duration(seconds:12));
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
     final d=jsonDecode(r.body);
     if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
     if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
     return Map<String,dynamic>.from(d as Map);
   }
   static Future<void> chatSend(String nickname,String message) async {
-    final r=await http.post(Uri.parse('\${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'content-type':'application/json','authorization':'Bearer \${token.value}'},
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
       body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
     final d=jsonDecode(r.body);
     if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
