@@ -7,6 +7,8 @@ on:
       - app/btts-duble-android
     paths:
       - 'mobile_app/**'
+      - 'scripts/publish_mobile_feed.py'
+      - 'tests/test_mobile_feed.py'
       - '.github/workflows/build-btts-duble-android.yml'
 
 permissions:
