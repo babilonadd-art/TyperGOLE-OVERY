@@ -51,9 +51,41 @@ async function auth(req:Request,env:Env):Promise<Claims|null> {
     return c;
   } catch { return null; }
 }
-async function issue(email:string,role:"admin"|"member",env:Env,id?:string) {
+async function issue(email:string,role:"admin"|"member",env:Env,id?:string,deviceId?:string) {
   const ttl=Number(env.SESSION_TTL_SECONDS||604800);
-  return sign({sub:id||email.toLowerCase(),email,role,exp:Math.floor(Date.now()/1000)+ttl},env.SESSION_SECRET);
+  return sign({sub:id||email.toLowerCase(),email,role,exp:Math.floor(Date.now()/1000)+ttl,...(deviceId?{device_id:deviceId}:{})},env.SESSION_SECRET);
+}
+async function registerDevice(req:Request,env:Env,userId:string,deviceId:string,deviceName:string):Promise<{ok:boolean;message?:string}> {
+  const now=new Date();
+  const stamp=now.toISOString();
+  const country=(req as any).cf?.country?.toString()?.toUpperCase()||"";
+  const agent=(req.headers.get("user-agent")||"Android app").slice(0,160);
+  const existing=await env.DB.prepare("SELECT last_country,last_seen_at FROM user_devices WHERE user_id=? AND device_id=? AND revoked_at IS NULL").bind(userId,deviceId).first<any>();
+  if(existing) {
+    const prior=Date.parse(existing.last_seen_at||"");
+    if(country && existing.last_country && country!==existing.last_country && Number.isFinite(prior) && now.getTime()-prior<30*60*1000) {
+      await env.DB.prepare("INSERT INTO security_events (user_id,event_type,details) VALUES (?,'suspicious_country_change',?)").bind(userId,JSON.stringify({from:existing.last_country,to:country,device:deviceName})).run();
+    }
+    await env.DB.prepare("UPDATE user_devices SET device_name=?,last_seen_at=?,last_country=?,user_agent=? WHERE user_id=? AND device_id=? AND revoked_at IS NULL").bind(deviceName,stamp,country,agent,userId,deviceId).run();
+    return {ok:true};
+  }
+  const recent=await env.DB.prepare("SELECT device_id,last_seen_at,last_country FROM user_devices WHERE user_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1").bind(userId).first<any>();
+  if(recent && country && recent.last_country && country!==recent.last_country) {
+    const last=Date.parse(recent.last_seen_at||"");
+    if(Number.isFinite(last) && now.getTime()-last<30*60*1000) {
+      await env.DB.prepare("INSERT INTO security_events (user_id,event_type,details) VALUES (?,'suspicious_sharing',?)").bind(userId,JSON.stringify({from:recent.last_country,to:country,device:deviceName})).run();
+    }
+  }
+  const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM user_devices WHERE user_id=? AND revoked_at IS NULL").bind(userId).first<any>();
+  if(Number(count?.count||0)>=2) {
+    await env.DB.prepare("INSERT INTO security_events (user_id,event_type,details) VALUES (?,'device_limit_exceeded',?)").bind(userId,JSON.stringify({device:deviceName,country})).run();
+    return {ok:false,message:"Osiągnięto limit 2 urządzeń. Zaloguj się na jednym z zapisanych urządzeń, otwórz Bezpieczeństwo i usuń stare urządzenie."};
+  }
+  if(recent) {
+    await env.DB.prepare("INSERT INTO security_events (user_id,event_type,details) VALUES (?,'new_device_login',?)").bind(userId,JSON.stringify({device:deviceName,country})).run();
+  }
+  await env.DB.prepare("INSERT INTO user_devices (user_id,device_id,device_name,user_agent,last_country,first_seen_at,last_seen_at) VALUES (?,?,?,?,?,?,?)").bind(userId,deviceId,deviceName,agent,country,stamp,stamp).run();
+  return {ok:true};
 }
 async function body(req:Request) { try { return await req.json() as Record<string,unknown>; } catch { return {}; } }
 function validEmail(v:unknown):v is string { return typeof v==="string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length<=254; }
