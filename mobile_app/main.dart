@@ -6,11 +6,52 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 const red = Color(0xFFE32636);
 const bg = Color(0xFF090909);
 const panel = Color(0xFF171717);
+
+class BttsNotifications {
+  static final plugin = FlutterLocalNotificationsPlugin();
+  static Future<void> init() async {
+    const settings = InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher'));
+    await plugin.initialize(settings);
+    await plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+  }
+  static Future<bool> enabled(String key) async => (await SharedPreferences.getInstance()).getBool(key) ?? true;
+  static Future<void> setEnabled(String key,bool value) async => (await SharedPreferences.getInstance()).setBool(key,value);
+  static String id(Map<String,dynamic> p)=>(p['id'] ?? '${p['date'] ?? p['match_date'] ?? ''}|${p['home'] ?? ''}|${p['away'] ?? ''}').toString();
+  static String status(Map<String,dynamic> p) {
+    final s=(p['result_status']??'').toString().toLowerCase();
+    if(p['settled']==true || s=='won' || s=='lost') return s=='won' || p['won']==true ? 'won':'lost';
+    return 'pending';
+  }
+  static Future<void> inspect(List<Map<String,dynamic>> picks) async {
+    final prefs=await SharedPreferences.getInstance();
+    final oldRaw=prefs.getString('btts_alert_snapshot_v1');
+    Map<String,dynamic> old={};
+    if(oldRaw!=null){try{old=Map<String,dynamic>.from(jsonDecode(oldRaw) as Map);}catch(_){}}
+    final current=<String,dynamic>{};
+    for(final p in picks){
+      final key=id(p), now=status(p), before=old[key]?.toString()??'';
+      current[key]=now;
+      final teams='${p['home']??'Gospodarze'} vs ${p['away']??'Goście'}';
+      if(before.isEmpty && oldRaw!=null && await enabled('btts_alert_new_pick')) {
+        await show(teams,'Nowy typ BTTS SOLO',100000+key.hashCode.abs()%900000);
+      } else if(before=='pending' && (now=='won'||now=='lost') && await enabled('btts_alert_settled')) {
+        await show(teams,now=='won'?'Typ rozliczony: WYGRANY':'Typ rozliczony: PRZEGRANY',200000+key.hashCode.abs()%900000);
+      }
+    }
+    await prefs.setString('btts_alert_snapshot_v1',jsonEncode(current));
+  }
+  static Future<void> show(String body,String title,int id) async {
+    const details=NotificationDetails(android:AndroidNotificationDetails('btts_alerts','Alerty BTTS',
+      channelDescription:'Nowe typy i rozliczenia BTTS',importance:Importance.high,priority:Priority.high));
+    await plugin.show(id,title,body,details);
+  }
+}
 
 class ApiSession {
   static const _storage = FlutterSecureStorage();
@@ -77,6 +118,7 @@ class ApiSession {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiSession.init();
+  await BttsNotifications.init();
   runApp(const BttsDubleApp());
 }
 
@@ -307,8 +349,49 @@ class Dashboard extends StatefulWidget {
   State<Dashboard> createState() => _DashboardState();
 }
 
+
+class AlertSettingsPage extends StatefulWidget {
+  const AlertSettingsPage({super.key});
+  @override
+  State<AlertSettingsPage> createState()=>_AlertSettingsPageState();
+}
+class _AlertSettingsPageState extends State<AlertSettingsPage> {
+  bool newPick=true, settled=true, ready=false;
+  @override
+  void initState(){super.initState();_load();}
+  Future<void> _load() async {
+    newPick=await BttsNotifications.enabled('btts_alert_new_pick');
+    settled=await BttsNotifications.enabled('btts_alert_settled');
+    if(mounted)setState(()=>ready=true);
+  }
+  Widget _item(IconData icon,String title,String desc,bool value,ValueChanged<bool> change)=>Container(
+    margin:const EdgeInsets.only(bottom:12),padding:const EdgeInsets.all(14),
+    decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(14),border:Border.all(color:Colors.white12)),
+    child:Row(children:[
+      Icon(icon,color:red,size:26),const SizedBox(width:12),
+      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(title,style:const TextStyle(fontWeight:FontWeight.w900)),
+        const SizedBox(height:4),Text(desc,style:const TextStyle(color:Colors.white60,fontSize:11)),
+      ])),
+      Switch(value:value,activeColor:red,onChanged:change),
+    ]));
+  @override
+  Widget build(BuildContext context)=>!ready?const Center(child:CircularProgressIndicator(color:red)):ListView(
+    padding:const EdgeInsets.all(16),children:[
+      _item(Icons.add_alert,'Nowy typ','Powiadomienie, gdy pojawi się nowy typ BTTS SOLO.',newPick,(v) async {
+        await BttsNotifications.setEnabled('btts_alert_new_pick',v);setState(()=>newPick=v);
+      }),
+      _item(Icons.task_alt,'Rozliczenie typu','Powiadomienie, gdy typ zostanie rozliczony jako wygrany lub przegrany.',settled,(v) async {
+        await BttsNotifications.setEnabled('btts_alert_settled',v);setState(()=>settled=v);
+      }),
+      const SizedBox(height:8),
+      const Text('Aplikacja sprawdza aktualizacje co 2 minuty, gdy jest otwarta. Powiadomienia po zamknięciu aplikacji wymagają dodatkowej konfiguracji usługi push. Zezwól też na alerty BTTS w ustawieniach Androida.',style:TextStyle(color:Colors.white54,fontSize:11,height:1.5)),
+    ]);
+}
+
 class _DashboardState extends State<Dashboard> {
   int tab = 0;
+  Timer? alertPoller;
   bool loading = false;
   String? error;
   Map<String, dynamic> feed = {};
@@ -326,7 +409,15 @@ class _DashboardState extends State<Dashboard> {
   static const _minimumManualRefreshGap = Duration(minutes: 15);
 
   @override
-  void initState() { super.initState(); loadCachedThenRefresh(); }
+  void initState() {
+    super.initState();
+    loadCachedThenRefresh();
+    alertPoller=Timer.periodic(const Duration(minutes:2),(_) {
+      if(mounted && ApiSession.token.value!=null && !loading) refresh(force:true);
+    });
+  }
+  @override
+  void dispose(){alertPoller?.cancel();super.dispose();}
 
   String _xmlText(String input) {
     var value = input.replaceAll(RegExp(r'<!\[CDATA\[(.*?)\]\]>', dotAll: true), r'$1');
@@ -488,6 +579,7 @@ class _DashboardState extends State<Dashboard> {
       await prefs.setInt(_feedFetchedAtKey, DateTime.now().millisecondsSinceEpoch);
       if(!mounted)return;
       setState((){feed=decoded;loading=false;});
+      await BttsNotifications.inspect(singles);
     }catch(e){
       if(!mounted)return;
       setState((){
@@ -502,7 +594,7 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'CENTRUM WYNIKÓW', 'STATYSTYKI', 'CIEKAWOSTKI PIŁKARSKIE', 'CZAT SPOŁECZNOŚCI BTTS'];
+    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'CENTRUM WYNIKÓW', 'STATYSTYKI', 'CIEKAWOSTKI PIŁKARSKIE', 'CZAT SPOŁECZNOŚCI BTTS', 'ALERTY BTTS'];
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 18,
@@ -515,6 +607,7 @@ class _DashboardState extends State<Dashboard> {
         ]),
         actions: [
           IconButton(onPressed: loading ? null : () => refresh(force: true), icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
+          IconButton(onPressed: ()=>setState(()=>tab=6), icon: const Icon(Icons.notifications_active_outlined,color:red), tooltip:'Alerty'),
           IconButton(onPressed: inviteFriend, icon: const Icon(Icons.person_add_alt_1, color: red), tooltip: 'Zaproś znajomego'),
           IconButton(onPressed: ApiSession.logout, icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
         ],
@@ -535,7 +628,7 @@ class _DashboardState extends State<Dashboard> {
                 width: 48, height: 48,
                 decoration: BoxDecoration(color: red.withValues(alpha: .14), borderRadius: BorderRadius.circular(14)),
                 child: Icon(
-                  [Icons.today, Icons.analytics_outlined, Icons.sports_score, Icons.query_stats, Icons.lightbulb_outline, Icons.forum_outlined][tab],
+                  [Icons.today, Icons.analytics_outlined, Icons.sports_score, Icons.query_stats, Icons.lightbulb_outline, Icons.forum_outlined, Icons.notifications_active_outlined][tab],
                   color: red, size: 25,
                 ),
               ),
@@ -548,7 +641,7 @@ class _DashboardState extends State<Dashboard> {
                   tab == 1 ? 'Szczegóły i ocena modelu' :
                   tab == 2 ? 'Rezultaty i rozliczenia' :
                   tab == 3 ? 'Skuteczność i bilans' :
-                  tab == 4 ? 'Świeże wiadomości z futbolu' : 'Wspólna rozmowa społeczności',
+                  tab == 4 ? 'Świeże wiadomości z futbolu' : tab == 5 ? 'Wspólna rozmowa społeczności' : 'Powiadomienia o typach i wynikach',
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                 ),
                 const SizedBox(height: 4),
@@ -570,6 +663,7 @@ class _DashboardState extends State<Dashboard> {
           NavigationDestination(icon: Icon(Icons.query_stats_outlined), selectedIcon: Icon(Icons.query_stats), label: 'Statystyki'),
           NavigationDestination(icon: Icon(Icons.lightbulb_outline), selectedIcon: Icon(Icons.lightbulb), label: 'Wieści'),
           NavigationDestination(icon: Icon(Icons.forum_outlined), selectedIcon: Icon(Icons.forum), label: 'Czat'),
+          NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications_active), label: 'Alerty'),
         ],
       ),
     );
@@ -630,6 +724,8 @@ class _DashboardState extends State<Dashboard> {
         return _triviaPage();
       case 5:
         return const SharedChatPage();
+      case 6:
+        return const AlertSettingsPage();
       default:
         return _message(Icons.error_outline, 'Nie znaleziono tej zakładki.', null, null);
     }
