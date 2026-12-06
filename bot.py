@@ -3793,6 +3793,8 @@ def settle_picks(state, allowed_markets=None):
                     f"{period_label}: {score_text} | Gole: {goals_text}"
                     f"{winnings_text}{yield_text}"
                 )
+                if not pick.get("mobile_solo_publishable"):
+                    if not pick.get("mobile_solo_publishable"):
                 telegram_reply(settlement_message, reply_to_message_id=pick.get("telegram_message_id"))
                 pick["settled"] = True
                 pick["won"] = won
