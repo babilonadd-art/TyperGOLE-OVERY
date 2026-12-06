@@ -4,7 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - app/btts-duble-android
+      - fix/btts-chat-clean-integration
     paths:
       - 'mobile_app/**'
       - 'scripts/publish_mobile_feed.py'
