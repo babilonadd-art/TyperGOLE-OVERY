@@ -60,8 +60,8 @@ async function registerDevice(req:Request,env:Env,userId:string,deviceId:string,
   const stamp=now.toISOString();
   const country=(req as any).cf?.country?.toString()?.toUpperCase()||"";
   const agent=(req.headers.get("user-agent")||"Android app").slice(0,160);
-  const existing=await env.DB.prepare("SELECT last_country,last_seen_at FROM user_devices WHERE user_id=? AND device_id=? AND revoked_at IS NULL").bind(userId,deviceId).first<any>();
-  if(existing) {
+  const existing=await env.DB.prepare("SELECT last_country,last_seen_at,revoked_at FROM user_devices WHERE user_id=? AND device_id=?").bind(userId,deviceId).first<any>();
+  if(existing && !existing.revoked_at) {
     const prior=Date.parse(existing.last_seen_at||"");
     if(country && existing.last_country && country!==existing.last_country && Number.isFinite(prior) && now.getTime()-prior<30*60*1000) {
       await env.DB.prepare("INSERT INTO security_events (user_id,event_type,details) VALUES (?,'suspicious_country_change',?)").bind(userId,JSON.stringify({from:existing.last_country,to:country,device:deviceName})).run();
@@ -84,7 +84,11 @@ async function registerDevice(req:Request,env:Env,userId:string,deviceId:string,
   if(recent) {
     await env.DB.prepare("INSERT INTO security_events (user_id,event_type,details) VALUES (?,'new_device_login',?)").bind(userId,JSON.stringify({device:deviceName,country})).run();
   }
-  await env.DB.prepare("INSERT INTO user_devices (user_id,device_id,device_name,user_agent,last_country,first_seen_at,last_seen_at) VALUES (?,?,?,?,?,?,?)").bind(userId,deviceId,deviceName,agent,country,stamp,stamp).run();
+  if(existing) {
+    await env.DB.prepare("UPDATE user_devices SET device_name=?,user_agent=?,last_country=?,first_seen_at=?,last_seen_at=?,revoked_at=NULL WHERE user_id=? AND device_id=?").bind(deviceName,agent,country,stamp,stamp,userId,deviceId).run();
+  } else {
+    await env.DB.prepare("INSERT INTO user_devices (user_id,device_id,device_name,user_agent,last_country,first_seen_at,last_seen_at) VALUES (?,?,?,?,?,?,?)").bind(userId,deviceId,deviceName,agent,country,stamp,stamp).run();
+  }
   return {ok:true};
 }
 async function body(req:Request) { try { return await req.json() as Record<string,unknown>; } catch { return {}; } }
