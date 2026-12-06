@@ -502,7 +502,7 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'HISTORIA SOLO', 'POWIADOMIENIA', 'CIEKAWOSTKI PIŁKARSKIE', 'CZAT SPOŁECZNOŚCI BTTS'];
+    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'CENTRUM WYNIKÓW', 'STATYSTYKI', 'CIEKAWOSTKI PIŁKARSKIE', 'CZAT SPOŁECZNOŚCI BTTS'];
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 18,
@@ -530,21 +530,30 @@ class _DashboardState extends State<Dashboard> {
               border: Border.all(color: red.withValues(alpha: .6)),
               borderRadius: BorderRadius.circular(17),
             ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Center(
-                child: Image.asset(
-                  'assets/btts_bull_logo.jpg',
-                  width: 230,
-                  height: 166,
-                  fit: BoxFit.contain,
+            child: Row(children: [
+              Container(
+                width: 48, height: 48,
+                decoration: BoxDecoration(color: red.withValues(alpha: .14), borderRadius: BorderRadius.circular(14)),
+                child: Icon(
+                  [Icons.today, Icons.analytics_outlined, Icons.sports_score, Icons.query_stats, Icons.lightbulb_outline, Icons.forum_outlined][tab],
+                  color: red, size: 25,
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(titles[tab], style: const TextStyle(color: red, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2)),
-              const SizedBox(height: 5),
-              const Text('BTTS', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1)),
-              const SizedBox(height: 3),
-              Text('Aktualizacja: ${feed['updated_at'] ?? 'oczekuje na dane'}', style: const TextStyle(color: Colors.white60, fontSize: 10)),
+              const SizedBox(width: 13),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(titles[tab], style: const TextStyle(color: red, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                const SizedBox(height: 5),
+                Text(
+                  tab == 0 ? 'Dzisiejsze typy BTTS FT' :
+                  tab == 1 ? 'Szczegóły i ocena modelu' :
+                  tab == 2 ? 'Rezultaty i rozliczenia' :
+                  tab == 3 ? 'Skuteczność i bilans' :
+                  tab == 4 ? 'Świeże wiadomości z futbolu' : 'Wspólna rozmowa społeczności',
+                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+                const SizedBox(height: 4),
+                Text('Aktualizacja: ${feed['updated_at'] ?? 'oczekuje na dane'}', style: const TextStyle(color: Colors.white38, fontSize: 9)),
+              ])),
             ]),
           ),
         ),
@@ -557,9 +566,10 @@ class _DashboardState extends State<Dashboard> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Dzisiaj'),
           NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Analiza'),
-          NavigationDestination(icon: Icon(Icons.history), label: 'Historia'),
-          NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Alerty'),
-          NavigationDestination(icon: Icon(Icons.lightbulb_outline), selectedIcon: Icon(Icons.lightbulb), label: 'Ciekawostki'),
+          NavigationDestination(icon: Icon(Icons.sports_score_outlined), selectedIcon: Icon(Icons.sports_score), label: 'Wyniki'),
+          NavigationDestination(icon: Icon(Icons.query_stats_outlined), selectedIcon: Icon(Icons.query_stats), label: 'Statystyki'),
+          NavigationDestination(icon: Icon(Icons.lightbulb_outline), selectedIcon: Icon(Icons.lightbulb), label: 'Wieści'),
+          NavigationDestination(icon: Icon(Icons.forum_outlined), selectedIcon: Icon(Icons.forum), label: 'Czat'),
         ],
       ),
     );
@@ -613,17 +623,151 @@ class _DashboardState extends State<Dashboard> {
           ]
         ]);
       case 2:
-        final past = _numberForDisplay(singles.where((d) => ((d['date'] ?? d['match_date'])?.toString() ?? '') .compareTo(today) < 0).toList(), newestFirst: true);
-        return _list(past, empty: 'Historia typów SOLO pojawi się tutaj.');
+        return _resultsPage();
       case 3:
-        return _message(Icons.notifications_active_outlined,
-          'Powiadomienia push będą kolejnym etapem. Na razie możesz odświeżać aplikację przyciskiem u góry.',
-          'ODŚWIEŻ DANE', refresh);
+        return _statsPage();
       case 4:
         return _triviaPage();
-      default:
+      case 5:
         return const SharedChatPage();
+      default:
+        return _message(Icons.error_outline, 'Nie znaleziono tej zakładki.', null, null);
     }
+  }
+
+  Widget _resultsPage() {
+    final results = _numberForDisplay(
+      singles.where((p) {
+        final date = (p['date'] ?? p['match_date'] ?? '').toString();
+        return date.isNotEmpty && date.compareTo(today) <= 0;
+      }).toList(),
+      newestFirst: true,
+    );
+    return _list(results, empty: 'Nie ma jeszcze meczów do pokazania. Rozliczone spotkania pojawią się tutaj automatycznie.');
+  }
+
+  double _numericOdds(Map<String, dynamic> pick) {
+    final value = pick['odds'];
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString().replaceAll(',', '.') ?? '') ?? 0;
+  }
+
+  Widget _statCard(IconData icon, String label, String value, String note) {
+    return SizedBox(
+      width: (MediaQuery.of(context).size.width - 45) / 2,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, color: red, size: 21),
+          const SizedBox(height: 10),
+          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 3),
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 3),
+          Text(note, style: const TextStyle(color: Colors.white38, fontSize: 9)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _statsPage() {
+    final settled = singles.where((p) {
+      final status = (p['result_status'] ?? '').toString();
+      return p['settled'] == true || status == 'won' || status == 'lost';
+    }).toList();
+    final wins = settled.where((p) => p['won'] == true || p['result_status'] == 'won').length;
+    final losses = settled.where((p) => p['won'] == false || p['result_status'] == 'lost').length;
+    final pending = singles.length - settled.length;
+    final winRate = settled.isEmpty ? 0.0 : wins * 100 / settled.length;
+    final oddsValues = settled.map(_numericOdds).where((v) => v > 1).toList();
+    final averageOdds = oddsValues.isEmpty ? 0.0 : oddsValues.reduce((a, b) => a + b) / oddsValues.length;
+    var profit = 0.0;
+    for (final p in settled) {
+      final won = p['won'] == true || p['result_status'] == 'won';
+      profit += won ? (_numericOdds(p) > 1 ? _numericOdds(p) - 1 : 0) : -1;
+    }
+    final yieldValue = settled.isEmpty ? 0.0 : profit * 100 / settled.length;
+
+    final leagues = <String, Map<String, num>>{};
+    for (final p in settled) {
+      final name = (p['league'] ?? '').toString().trim();
+      final league = name.isEmpty ? 'Liga niepodana' : name;
+      final stats = leagues.putIfAbsent(league, () => {'played': 0, 'won': 0, 'lost': 0, 'profit': 0});
+      stats['played'] = (stats['played'] ?? 0) + 1;
+      final won = p['won'] == true || p['result_status'] == 'won';
+      if (won) {
+        stats['won'] = (stats['won'] ?? 0) + 1;
+        stats['profit'] = (stats['profit'] ?? 0) + (_numericOdds(p) > 1 ? _numericOdds(p) - 1 : 0);
+      } else {
+        stats['lost'] = (stats['lost'] ?? 0) + 1;
+        stats['profit'] = (stats['profit'] ?? 0) - 1;
+      }
+    }
+    final ranking = leagues.entries.toList()
+      ..sort((a, b) => (b.value['profit'] ?? 0).compareTo(a.value['profit'] ?? 0));
+
+    return RefreshIndicator(
+      color: red,
+      onRefresh: refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          Row(children: [
+            const Icon(Icons.insights, color: red, size: 21),
+            const SizedBox(width: 8),
+            const Text('SKUTECZNOŚĆ TYPÓW SOLO', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .8)),
+          ]),
+          const SizedBox(height: 5),
+          const Text('Statystyki liczone wyłącznie z rozliczonych typów. Bilans przy stałej stawce 1 jednostki na typ.', style: TextStyle(color: Colors.white54, fontSize: 10, height: 1.4)),
+          const SizedBox(height: 13),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            _statCard(Icons.check_circle_outline, 'SKUTECZNOŚĆ', '${winRate.toStringAsFixed(1)}%', '$wins wygranych · $losses przegranych'),
+            _statCard(Icons.account_balance_wallet_outlined, 'BILANS', '${profit >= 0 ? '+' : ''}${profit.toStringAsFixed(2)} u', 'Yield ${yieldValue >= 0 ? '+' : ''}${yieldValue.toStringAsFixed(1)}%'),
+            _statCard(Icons.pending_actions, 'OCZEKUJĄCE', '$pending', 'Jeszcze nierozliczone'),
+            _statCard(Icons.show_chart, 'ŚREDNI KURS', averageOdds > 0 ? averageOdds.toStringAsFixed(2) : '—', '${settled.length} rozliczonych typów'),
+          ]),
+          const SizedBox(height: 22),
+          Row(children: [
+            const Icon(Icons.leaderboard_outlined, color: red, size: 21),
+            const SizedBox(width: 8),
+            const Text('RANKING LIG', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .8)),
+          ]),
+          const SizedBox(height: 5),
+          const Text('Kolejność według bilansu. Przy małej liczbie meczów wyniki traktuj orientacyjnie.', style: TextStyle(color: Colors.white54, fontSize: 10)),
+          const SizedBox(height: 10),
+          if (ranking.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14)),
+              child: const Text('Ranking pojawi się, gdy typy z poszczególnych lig zostaną rozliczone.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+            ),
+          for (var i = 0; i < ranking.length; i++) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+              decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(13), border: Border.all(color: Colors.white10)),
+              child: Row(children: [
+                Container(
+                  width: 28, height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: red.withValues(alpha: .14), borderRadius: BorderRadius.circular(9)),
+                  child: Text('${i + 1}', style: const TextStyle(color: red, fontWeight: FontWeight.w900)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(ranking[i].key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                  Text('${ranking[i].value['played']} typów · ${ranking[i].value['won']}W / ${ranking[i].value['lost']}L', style: const TextStyle(color: Colors.white54, fontSize: 9)),
+                ])),
+                Text('${(ranking[i].value['profit'] ?? 0) >= 0 ? '+' : ''}${(ranking[i].value['profit'] ?? 0).toStringAsFixed(2)} u',
+                  style: TextStyle(color: (ranking[i].value['profit'] ?? 0) >= 0 ? Colors.greenAccent : red, fontWeight: FontWeight.w900)),
+              ]),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _triviaPage() {
