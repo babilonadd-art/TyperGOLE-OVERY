@@ -422,12 +422,23 @@ class _DashboardState extends State<Dashboard> {
       final parsedA = DateTime.tryParse(timeA);
       final parsedB = DateTime.tryParse(timeB);
       if (parsedA != null && parsedB != null) return parsedA.compareTo(parsedB);
-      return timeA.compareTo(timeB);
+      final timeOrder = timeA.compareTo(timeB);
+      if (timeOrder != 0) return timeOrder;
+      return (a['id'] ?? '').toString().compareTo((b['id'] ?? '').toString());
     });
-    return [
-      for (var i = 0; i < ordered.length; i++)
-        {...ordered[i], 'number': i + 1}
-    ];
+    final numbered = <Map<String,dynamic>>[];
+    String? currentDate;
+    var dayNumber = 0;
+    for (final item in ordered) {
+      final date = (item['date'] ?? item['match_date'] ?? '').toString();
+      if (date != currentDate) {
+        currentDate = date;
+        dayNumber = 0;
+      }
+      dayNumber++;
+      numbered.add({...item, 'number': dayNumber});
+    }
+    return numbered;
   }
 
   Widget _page() {
