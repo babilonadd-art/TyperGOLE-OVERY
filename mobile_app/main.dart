@@ -1374,7 +1374,339 @@ class _DashboardState extends State<Dashboard> {
     final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
     final time = kickoff != null
         ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
-        : RegExp(r'^\d{1,2}:\d{2}.hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
+        : RegExp(r'^\d{1,2}:\d{2}
+    final home = (p['home'] ?? 'Gospodarze').toString();
+    final away = (p['away'] ?? 'Goście').toString();
+    int metric(String key) => (m[key] as num?)?.round() ?? 0;
+    final hb = metric('home_recent_btts');
+    final ab = metric('away_recent_btts');
+    final hn = metric('home_recent_played');
+    final an = metric('away_recent_played');
+    final homeScored = (m['home_scored_rate'] as num?)?.toDouble();
+    final awayScored = (m['away_scored_rate'] as num?)?.toDouble();
+    final homeFailed = (m['home_failed_to_score'] as num?)?.toDouble();
+    final awayFailed = (m['away_failed_to_score'] as num?)?.toDouble();
+    final reasons = <String>[];
+    if (hn > 0) reasons.add('$home: BTTS w $hb z $hn ostatnich meczów.');
+    if (an > 0) reasons.add('$away: BTTS w $ab z $an ostatnich meczów.');
+    if (homeScored != null && homeScored >= .75) reasons.add('$home zdobywał gola w ${(homeScored * 100).round()}% analizowanych spotkań.');
+    if (awayScored != null && awayScored >= .75) reasons.add('$away zdobywał gola w ${(awayScored * 100).round()}% analizowanych spotkań.');
+    if (homeFailed != null && homeFailed <= .2) reasons.add('$home rzadko kończy mecz bez zdobytej bramki.');
+    if (awayFailed != null && awayFailed <= .2) reasons.add('$away rzadko kończy mecz bez zdobytej bramki.');
+    final hasChart = hn > 0 || an > 0;
+    Widget bar(String name, int value, int total) {
+      final double ratio = total > 0 ? (value / total).clamp(0.0, 1.0).toDouble() : 0.0;
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(name, style: const TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.w700))),
+            Text('$value/$total BTTS', style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w900)),
+          ]),
+          const SizedBox(height: 5),
+          ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(
+            value: ratio, minHeight: 9, backgroundColor: Colors.white10,
+            valueColor: const AlwaysStoppedAnimation<Color>(red),
+          )),
+        ]),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: red.withValues(alpha: .35))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.query_stats, color: red, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text('ANALIZA #${p['number'] ?? '?'}',
+            style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: .8))),
+          Text(time, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+        ]),
+        const SizedBox(height: 7),
+        Text(p['league']?.toString().isNotEmpty == true ? p['league'].toString() : 'Liga niepodana',
+          style: const TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.w700)),
+        Text('$home vs $away', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+        if (date.isNotEmpty) Text('DATA: $date', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        const Divider(height: 23, color: Colors.white12),
+        const Text('BTTS W OSTATNICH MECZACH', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
+        if (hasChart) ...[
+          bar(home, hb, hn),
+          bar(away, ab, an),
+        ] else
+          const Padding(padding: EdgeInsets.only(top: 9),
+            child: Text('Brak wystarczających danych z ostatnich meczów — nie pokazujemy zgadywanych statystyk.',
+              style: TextStyle(color: Colors.white54, fontSize: 11))),
+        const Divider(height: 23, color: Colors.white12),
+        const Text('DLACZEGO WARTO ROZWAŻYĆ BTTS?',
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
+        const SizedBox(height: 8),
+        if (reasons.isEmpty)
+          const Text('Dane nie dają jeszcze wystarczających argumentów. Sprawdź analizę ponownie, gdy pojawi się pełniejsza próbka.',
+            style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4))
+        else
+          for (final reason in reasons) Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.check_circle, color: Colors.greenAccent, size: 15),
+              const SizedBox(width: 7),
+              Expanded(child: Text(reason, style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.35))),
+            ]),
+          ),
+      ]),
+    );
+  }
+
+  Widget _singleCard(Map<String,dynamic> p, {bool analysis = false}) {
+    final resultStatus = (p['result_status'] ?? '').toString();
+    final settled = p['settled'] == true || resultStatus == 'won' || resultStatus == 'lost';
+    final won = p['won'] is bool ? p['won'] as bool : resultStatus == 'won' ? true : resultStatus == 'lost' ? false : null;
+    final status = !settled ? 'OCZEKUJE' : won == true ? 'WYGRANY' : won == false ? 'PRZEGRANY' : (p['result_label'] ?? 'ROZLICZONY').toString();
+    final statusColor = !settled ? Colors.orangeAccent : won == true ? Colors.greenAccent : won == false ? red : Colors.white70;
+    final date = (p['date'] ?? p['match_date'] ?? '').toString();
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text('SOLO #${p['number'] ?? '?'}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const Spacer(),
+          Text(status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: statusColor)),
+        ]),
+        if (date.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Text('DATA MECZU: $date', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        ],
+        const SizedBox(height: 12),
+        _leg(p, analysis: analysis),
+        const Divider(height: 24, color: Colors.white12),
+        Row(children: [
+          const Text('KURS BTTS FT', style: TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.bold)),
+          const Spacer(),
+          Text(p['odds']?.toString() ?? '—', style: const TextStyle(color: red, fontSize: 22, fontWeight: FontWeight.w900)),
+        ]),
+        if (settled && (p['score'] ?? p['settled_score']) != null && (p['score'] ?? p['settled_score']).toString().isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 5), child: Text('WYNIK: ${p['score'] ?? p['settled_score']}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold))),
+      ]),
+    );
+  }
+
+  Widget _leg(Map<String,dynamic> p, {bool analysis = false}) {
+    final kickoffRaw = (p['kickoff_time'] ?? p['kickoff'] ?? '').toString();
+    final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
+    final time = kickoff != null
+        ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
+        : RegExp(r'^\\d{1,2}:\\d{2}$').hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
+    final a = Map<String,dynamic>.from(p['analysis'] as Map? ?? {});
+    final metrics = Map<String,dynamic>.from(a['metrics'] as Map? ?? {});
+    final score = a['score'];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(p['league']?.toString().isNotEmpty == true ? p['league'].toString() : 'Liga niepodana',
+        style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 4),
+      Text('$time  ·  ${p['home'] ?? '—'} vs ${p['away'] ?? '—'}',
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 6),
+      Row(children: [
+        Text('BTTS FT  ·  kurs ${p['odds'] ?? '—'}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        const Spacer(),
+        if (p['settled'] == true) Text(p['score']?.toString() ?? 'ROZLICZONY', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+        if (p['bet_url']?.toString().startsWith('https://') == true)
+          TextButton(onPressed: () => launchUrl(Uri.parse(p['bet_url']), mode: LaunchMode.externalApplication), child: const Text('Kurs', style: TextStyle(color: red))),
+      ]),
+      if (analysis) ...[
+        const SizedBox(height: 7),
+        Text('Ocena modelu: ${score ?? 'brak'}  ·  Metoda: ${a['method'] ?? '—'}',
+          style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        const SizedBox(height: 3),
+        Text('Próba: dom ${(a['samples'] as Map?)?['home'] ?? 0}, wyjazd ${(a['samples'] as Map?)?['away'] ?? 0}',
+          style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        if (metrics['model_probability'] != null)
+          Text('Prawdopodobieństwo modelu: ${(100 * (metrics['model_probability'] as num)).toStringAsFixed(1)}%',
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
+      ],
+    ]);
+  }
+
+  Widget _message(IconData icon, String message, String? action, VoidCallback? callback) => Center(
+    child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 42, color: red),
+      const SizedBox(height: 14),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.5)),
+      if (action != null && callback != null) ...[
+        const SizedBox(height: 14),
+        ElevatedButton(onPressed: callback, style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white), child: Text(action)),
+      ],
+    ])),
+  );
+}
+).hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
+    final home = (p['home'] ?? 'Gospodarze').toString();
+    final away = (p['away'] ?? 'Goście').toString();
+    int metric(String key) => (m[key] as num?)?.round() ?? 0;
+    final hb = metric('home_recent_btts');
+    final ab = metric('away_recent_btts');
+    final hn = metric('home_recent_played');
+    final an = metric('away_recent_played');
+    final homeScored = (m['home_scored_rate'] as num?)?.toDouble();
+    final awayScored = (m['away_scored_rate'] as num?)?.toDouble();
+    final homeFailed = (m['home_failed_to_score'] as num?)?.toDouble();
+    final awayFailed = (m['away_failed_to_score'] as num?)?.toDouble();
+    final reasons = <String>[];
+    if (hn > 0) reasons.add('$home: BTTS w $hb z $hn ostatnich meczów.');
+    if (an > 0) reasons.add('$away: BTTS w $ab z $an ostatnich meczów.');
+    if (homeScored != null && homeScored >= .75) reasons.add('$home zdobywał gola w ${(homeScored * 100).round()}% analizowanych spotkań.');
+    if (awayScored != null && awayScored >= .75) reasons.add('$away zdobywał gola w ${(awayScored * 100).round()}% analizowanych spotkań.');
+    if (homeFailed != null && homeFailed <= .2) reasons.add('$home rzadko kończy mecz bez zdobytej bramki.');
+    if (awayFailed != null && awayFailed <= .2) reasons.add('$away rzadko kończy mecz bez zdobytej bramki.');
+    final hasChart = hn > 0 || an > 0;
+    Widget bar(String name, int value, int total) {
+      final double ratio = total > 0 ? (value / total).clamp(0.0, 1.0).toDouble() : 0.0;
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(name, style: const TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.w700))),
+            Text('$value/$total BTTS', style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w900)),
+          ]),
+          const SizedBox(height: 5),
+          ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(
+            value: ratio, minHeight: 9, backgroundColor: Colors.white10,
+            valueColor: const AlwaysStoppedAnimation<Color>(red),
+          )),
+        ]),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: red.withValues(alpha: .35))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.query_stats, color: red, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text('ANALIZA #${p['number'] ?? '?'}',
+            style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: .8))),
+          Text(time, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+        ]),
+        const SizedBox(height: 7),
+        Text(p['league']?.toString().isNotEmpty == true ? p['league'].toString() : 'Liga niepodana',
+          style: const TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.w700)),
+        Text('$home vs $away', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+        if (date.isNotEmpty) Text('DATA: $date', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        const Divider(height: 23, color: Colors.white12),
+        const Text('BTTS W OSTATNICH MECZACH', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
+        if (hasChart) ...[
+          bar(home, hb, hn),
+          bar(away, ab, an),
+        ] else
+          const Padding(padding: EdgeInsets.only(top: 9),
+            child: Text('Brak wystarczających danych z ostatnich meczów — nie pokazujemy zgadywanych statystyk.',
+              style: TextStyle(color: Colors.white54, fontSize: 11))),
+        const Divider(height: 23, color: Colors.white12),
+        const Text('DLACZEGO WARTO ROZWAŻYĆ BTTS?',
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
+        const SizedBox(height: 8),
+        if (reasons.isEmpty)
+          const Text('Dane nie dają jeszcze wystarczających argumentów. Sprawdź analizę ponownie, gdy pojawi się pełniejsza próbka.',
+            style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4))
+        else
+          for (final reason in reasons) Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.check_circle, color: Colors.greenAccent, size: 15),
+              const SizedBox(width: 7),
+              Expanded(child: Text(reason, style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.35))),
+            ]),
+          ),
+      ]),
+    );
+  }
+
+  Widget _singleCard(Map<String,dynamic> p, {bool analysis = false}) {
+    final resultStatus = (p['result_status'] ?? '').toString();
+    final settled = p['settled'] == true || resultStatus == 'won' || resultStatus == 'lost';
+    final won = p['won'] is bool ? p['won'] as bool : resultStatus == 'won' ? true : resultStatus == 'lost' ? false : null;
+    final status = !settled ? 'OCZEKUJE' : won == true ? 'WYGRANY' : won == false ? 'PRZEGRANY' : (p['result_label'] ?? 'ROZLICZONY').toString();
+    final statusColor = !settled ? Colors.orangeAccent : won == true ? Colors.greenAccent : won == false ? red : Colors.white70;
+    final date = (p['date'] ?? p['match_date'] ?? '').toString();
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text('SOLO #${p['number'] ?? '?'}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const Spacer(),
+          Text(status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: statusColor)),
+        ]),
+        if (date.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Text('DATA MECZU: $date', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        ],
+        const SizedBox(height: 12),
+        _leg(p, analysis: analysis),
+        const Divider(height: 24, color: Colors.white12),
+        Row(children: [
+          const Text('KURS BTTS FT', style: TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.bold)),
+          const Spacer(),
+          Text(p['odds']?.toString() ?? '—', style: const TextStyle(color: red, fontSize: 22, fontWeight: FontWeight.w900)),
+        ]),
+        if (settled && (p['score'] ?? p['settled_score']) != null && (p['score'] ?? p['settled_score']).toString().isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 5), child: Text('WYNIK: ${p['score'] ?? p['settled_score']}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold))),
+      ]),
+    );
+  }
+
+  Widget _leg(Map<String,dynamic> p, {bool analysis = false}) {
+    final kickoffRaw = (p['kickoff_time'] ?? p['kickoff'] ?? '').toString();
+    final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
+    final time = kickoff != null
+        ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
+        : RegExp(r'^\\d{1,2}:\\d{2}$').hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
+    final a = Map<String,dynamic>.from(p['analysis'] as Map? ?? {});
+    final metrics = Map<String,dynamic>.from(a['metrics'] as Map? ?? {});
+    final score = a['score'];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(p['league']?.toString().isNotEmpty == true ? p['league'].toString() : 'Liga niepodana',
+        style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 4),
+      Text('$time  ·  ${p['home'] ?? '—'} vs ${p['away'] ?? '—'}',
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 6),
+      Row(children: [
+        Text('BTTS FT  ·  kurs ${p['odds'] ?? '—'}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        const Spacer(),
+        if (p['settled'] == true) Text(p['score']?.toString() ?? 'ROZLICZONY', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+        if (p['bet_url']?.toString().startsWith('https://') == true)
+          TextButton(onPressed: () => launchUrl(Uri.parse(p['bet_url']), mode: LaunchMode.externalApplication), child: const Text('Kurs', style: TextStyle(color: red))),
+      ]),
+      if (analysis) ...[
+        const SizedBox(height: 7),
+        Text('Ocena modelu: ${score ?? 'brak'}  ·  Metoda: ${a['method'] ?? '—'}',
+          style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        const SizedBox(height: 3),
+        Text('Próba: dom ${(a['samples'] as Map?)?['home'] ?? 0}, wyjazd ${(a['samples'] as Map?)?['away'] ?? 0}',
+          style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        if (metrics['model_probability'] != null)
+          Text('Prawdopodobieństwo modelu: ${(100 * (metrics['model_probability'] as num)).toStringAsFixed(1)}%',
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
+      ],
+    ]);
+  }
+
+  Widget _message(IconData icon, String message, String? action, VoidCallback? callback) => Center(
+    child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 42, color: red),
+      const SizedBox(height: 14),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.5)),
+      if (action != null && callback != null) ...[
+        const SizedBox(height: 14),
+        ElevatedButton(onPressed: callback, style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white), child: Text(action)),
+      ],
+    ])),
+  );
+}
+).hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
     final home = (p['home'] ?? 'Gospodarze').toString();
     final away = (p['away'] ?? 'Goście').toString();
     int metric(String key) => (m[key] as num?)?.round() ?? 0;
