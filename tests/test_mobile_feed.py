@@ -13,7 +13,7 @@ class MobileFeedTests(unittest.TestCase):
                 "telegram_double_message_id": 101, "telegram_double_number": 1,
                 "date": "2026-12-04", "kickoff_time": "2026-12-04T18:00:00+01:00",
                 "home": "Home A", "away": "Away A", "league": "League A", "odds": 1.5,
-                "pick_number": 1, "btts_double_leg_ready": True,
+                "pick_number": 1, "mobile_solo_publishable": True, "btts_double_leg_ready": True,
                 "btts_double_leg_won": True, "btts_double_leg_score": "2:1",
             },
             {
@@ -21,7 +21,7 @@ class MobileFeedTests(unittest.TestCase):
                 "telegram_double_message_id": 101, "telegram_double_number": 1,
                 "date": "2026-12-04", "kickoff_time": "2026-12-04T20:00:00+01:00",
                 "home": "Home B", "away": "Away B", "league": "League B", "odds": 2.0,
-                "pick_number": 2,
+                "pick_number": 2, "mobile_solo_publishable": True,
             },
             {
                 "market": "BTTS_FT", "delivery_status": "sent",
