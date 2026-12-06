@@ -8,6 +8,8 @@ interface Env {
   SESSION_TTL_SECONDS?: string;
   INVITE_TTL_SECONDS?: string;
   APP_NAME?: string;
+  BREVO_API_KEY?: string;
+  MAIL_FROM?: string;
 }
 type Claims = { sub: string; email: string; role: "admin" | "member"; exp: number; device_id?: string };
 const encoder = new TextEncoder();
@@ -91,6 +93,13 @@ async function registerDevice(req:Request,env:Env,userId:string,deviceId:string,
 }
 async function body(req:Request) { try { return await req.json() as Record<string,unknown>; } catch { return {}; } }
 function validEmail(v:unknown):v is string { return typeof v==="string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length<=254; }
+
+async function sendVerificationEmail(env:Env,to:string,link:string):Promise<boolean> {
+  if(!env.BREVO_API_KEY || !env.MAIL_FROM) return false;
+  const response=await fetch("https://api.brevo.com/v3/smtp/email",{method:"POST",headers:{"accept":"application/json","api-key":env.BREVO_API_KEY,"content-type":"application/json"},body:JSON.stringify({sender:{name:"BTTS",email:env.MAIL_FROM},to:[{email:to}],subject:"Potwierdź adres e-mail — BTTS",textContent:"Aby aktywować konto BTTS, otwórz link: "+link+"\nLink jest ważny przez 24 godziny.",htmlContent:`<div style="font-family:Arial,sans-serif;background:#090909;color:#fff;padding:28px;border-radius:14px"><h1 style="color:#e32636">BTTS</h1><p>Dziękujemy za rejestrację.</p><p>Potwierdź adres e-mail, aby aktywować konto.</p><p><a href="${link}" style="display:inline-block;background:#e32636;color:#fff;padding:14px 22px;text-decoration:none;border-radius:8px;font-weight:bold">POTWIERDŹ E-MAIL</a></p><p style="color:#aaa;font-size:12px">Link jest ważny przez 24 godziny. Jeśli to nie Ty zakładałeś konto, zignoruj tę wiadomość.</p></div>`})});
+  if(!response.ok) console.error("Brevo email error",response.status,(await response.text()).slice(0,500));
+  return response.ok;
+}
 async function handle(req:Request,env:Env):Promise<Response> {
   if(req.method==="OPTIONS") return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"authorization,content-type","access-control-allow-methods":"GET,POST,OPTIONS"}});
   const url=new URL(req.url), path=url.pathname;
@@ -135,6 +144,7 @@ async function handle(req:Request,env:Env):Promise<Response> {
     }
     const u=await env.DB.prepare("SELECT id,email,password_salt,password_hash,role,active FROM users WHERE email=? COLLATE NOCASE").bind(email).first<any>();
     if(!u||u.active!==1||await passwordHash(password,u.password_salt)!==u.password_hash) return json({error:"Nieprawidłowy e-mail lub hasło."},401);
+    if(Number(u.email_verified??1)!==1) return json({error:"Potwierdź adres e-mail. Sprawdź skrzynkę odbiorczą i folder SPAM."},403);
     const deviceId=String(b.device_id||"");
     const deviceName=String(b.device_name||"Android").replace(/[<>\\u0000-\\u001F]/g,"").trim().slice(0,60)||"Android";
     if(!/^[a-f0-9]{32}$/i.test(deviceId)) return json({error:"Nie udało się rozpoznać tego urządzenia. Zaktualizuj aplikację i spróbuj ponownie."},400);
@@ -144,23 +154,51 @@ async function handle(req:Request,env:Env):Promise<Response> {
     return json({token:await issue(u.email,u.role,env,u.id,deviceId),user:{email:u.email,role:u.role}});
   }
   if(req.method==="POST" && path==="/auth/register") {
-    const b=await body(req), email=String(b.email||"").trim().toLowerCase(), code=String(b.invite_code||""), password=String(b.password||"");
-    const deviceId=String(b.device_id||"");
-    const deviceName=String(b.device_name||"Android").replace(/[<>\\u0000-\\u001F]/g,"").trim().slice(0,60)||"Android";
-    if(!validEmail(email)||password.length<10||password.length>256||code.length<20||!/^[a-f0-9]{32}$/i.test(deviceId)) return json({error:"Sprawdź e-mail, kod, hasło i zaktualizuj aplikację, jeśli urządzenie nie jest rozpoznawane."},400);
-    const hash=await sha(code);
-    const invite=await env.DB.prepare("SELECT id,email,expires_at,used_at FROM invites WHERE token_hash=?").bind(hash).first<any>();
-    if(!invite||invite.used_at||invite.expires_at<Date.now()/1000||invite.email.toLowerCase()!==email) return json({error:"Kod zaproszenia jest nieprawidłowy lub wygasł."},403);
-    const salt=random(16), pwh=await passwordHash(password,salt), id=random(16);
-    try {
-      await env.DB.batch([
-        env.DB.prepare("INSERT INTO users (id,email,password_salt,password_hash,role) VALUES (?,?,?,?,'member')").bind(id,email,salt,pwh),
-        env.DB.prepare("UPDATE invites SET used_at=? WHERE id=? AND used_at IS NULL").bind(new Date().toISOString(),invite.id)
-      ]);
-    } catch { return json({error:"Konto dla tego adresu już istnieje albo kod został wykorzystany."},409); }
-    const enrolled=await registerDevice(req,env,id,deviceId,deviceName);
-    if(!enrolled.ok) return json({error:enrolled.message},403);
-    return json({token:await issue(email,"member",env,id,deviceId),user:{email,role:"member"}},201);
+    const b=await body(req), email=String(b.email||"").trim().toLowerCase(), password=String(b.password||"");
+    if(!validEmail(email)||password.length<10||password.length>256) return json({error:"Podaj prawidłowy e-mail i hasło mające co najmniej 10 znaków."},400);
+    if(email===(env.ADMIN_EMAIL||"").trim().toLowerCase()) return json({error:"Ten adres jest zarezerwowany dla administratora."},409);
+    if(!env.BREVO_API_KEY || !validEmail(env.MAIL_FROM)) return json({error:"Rejestracja e-mail nie jest jeszcze skonfigurowana. Administrator musi dokończyć konfigurację wysyłki wiadomości."},503);
+    const ip=(req as any).cf?.connectingIp || req.headers.get("cf-connecting-ip") || "unknown";
+    const ipHash=await sha(String(ip));
+    const attempts=await env.DB.prepare("SELECT COUNT(*) AS n FROM registration_attempts WHERE ip_hash=? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 hour')").bind(ipHash).first<any>();
+    if(Number(attempts?.n||0)>=5) return json({error:"Za dużo prób rejestracji. Spróbuj ponownie za godzinę."},429);
+    await env.DB.prepare("INSERT INTO registration_attempts (ip_hash) VALUES (?)").bind(ipHash).run();
+    await env.DB.prepare("DELETE FROM registration_attempts WHERE created_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").run();
+    let user=await env.DB.prepare("SELECT id,active,email_verified FROM users WHERE email=? COLLATE NOCASE").bind(email).first<any>();
+    if(user && Number(user.email_verified??1)===1) return json({message:"Jeśli adres można zarejestrować, wysłaliśmy wiadomość z linkiem potwierdzającym. Sprawdź też SPAM."},202);
+    let userId=String(user?.id||"");
+    if(!user) {
+      const salt=random(16), pwh=await passwordHash(password,salt);
+      userId=random(16);
+      try {
+        await env.DB.prepare("INSERT INTO users (id,email,password_salt,password_hash,role,active,email_verified) VALUES (?,?,?,?,'member',1,0)").bind(userId,email,salt,pwh).run();
+      } catch { return json({error:"Nie udało się utworzyć konta. Spróbuj ponownie."},409); }
+    } else {
+      const salt=random(16), pwh=await passwordHash(password,salt);
+      await env.DB.prepare("UPDATE users SET password_salt=?,password_hash=?,active=1 WHERE id=? AND email_verified=0").bind(salt,pwh,userId).run();
+    }
+    await env.DB.prepare("DELETE FROM email_verifications WHERE user_id=? AND used_at IS NULL").bind(userId).run();
+    const token=random(32), verificationId=random(16), expires=Math.floor(Date.now()/1000)+86400;
+    await env.DB.prepare("INSERT INTO email_verifications (id,user_id,token_hash,expires_at) VALUES (?,?,?,?)").bind(verificationId,userId,await sha(token),expires).run();
+    const link=new URL("/auth/verify",url.origin); link.searchParams.set("token",token);
+    const sent=await sendVerificationEmail(env,email,link.toString());
+    if(!sent) {
+      await env.DB.prepare("DELETE FROM email_verifications WHERE id=?").bind(verificationId).run();
+      if(!user) await env.DB.prepare("DELETE FROM users WHERE id=? AND email_verified=0").bind(userId).run();
+      return json({error:"Nie udało się wysłać wiadomości. Sprawdź konfigurację nadawcy e-mail i spróbuj ponownie."},502);
+    }
+    return json({message:"Wysłaliśmy link potwierdzający na podany adres. Otwórz wiadomość i kliknij POTWIERDŹ E-MAIL. Link jest ważny 24 godziny."},202);
+  }
+  if(req.method==="GET" && path==="/auth/verify") {
+    const token=url.searchParams.get("token")||"";
+    if(token.length<20||token.length>200) return new Response("<h2>Link potwierdzający jest nieprawidłowy.</h2>",{status:400,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
+    const row=await env.DB.prepare("SELECT id,user_id,expires_at,used_at FROM email_verifications WHERE token_hash=?").bind(await sha(token)).first<any>();
+    if(!row||row.used_at||Number(row.expires_at)<Date.now()/1000) return new Response("<!doctype html><html lang='pl'><meta charset='utf-8'><title>BTTS</title><body style='background:#090909;color:white;font-family:Arial;padding:30px'><h2 style='color:#e32636'>Link wygasł lub został już użyty</h2><p>Wróć do aplikacji BTTS i spróbuj zarejestrować się ponownie.</p></body></html>",{status:400,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET email_verified=1 WHERE id=? AND active=1").bind(row.user_id),
+      env.DB.prepare("UPDATE email_verifications SET used_at=? WHERE id=? AND used_at IS NULL").bind(new Date().toISOString(),row.id)
+    ]);
+    return new Response("<!doctype html><html lang='pl'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>BTTS — potwierdzono e-mail</title><body style='background:#090909;color:white;font-family:Arial;padding:30px;text-align:center'><h1 style='color:#e32636'>BTTS</h1><h2>Adres e-mail potwierdzony!</h2><p>Konto jest aktywne. Wróć do aplikacji i zaloguj się swoim e-mailem oraz hasłem.</p></body></html>",{status:200,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
   }
   if(req.method==="POST" && path==="/admin/invite") {
     const c=await auth(req,env); if(!c||c.role!=="admin") return json({error:"Brak uprawnień administratora."},403);
