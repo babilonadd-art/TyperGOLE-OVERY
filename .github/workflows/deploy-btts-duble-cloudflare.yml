@@ -8,12 +8,6 @@ on:
     paths:
       - 'cloudflare/**'
       - '.github/workflows/deploy-btts-duble-cloudflare.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - "cloudflare/**"
-      - ".github/workflows/deploy-btts-duble-cloudflare.yml"
 
 permissions:
   contents: read
