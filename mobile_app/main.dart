@@ -208,8 +208,8 @@ class _DashboardState extends State<Dashboard> {
       .replaceAll('&amp;', '&').replaceAll('&quot;', '"')
       .replaceAll('&#39;', "'").replaceAll('&apos;', "'")
       .replaceAll('&lt;', '<').replaceAll('&gt;', '>');
-    value = value.replaceAll(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m[1]!)));
-    value = value.replaceAll(RegExp(r'&#x([0-9a-fA-F]+);'), (m) => String.fromCharCode(int.parse(m[1]!, radix: 16)));
+    value = value.replaceAllMapped(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m[1]!)));
+    value = value.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) => String.fromCharCode(int.parse(m[1]!, radix: 16)));
     return value.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
