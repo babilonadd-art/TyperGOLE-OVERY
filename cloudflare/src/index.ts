@@ -9,7 +9,7 @@ interface Env {
   INVITE_TTL_SECONDS?: string;
   APP_NAME?: string;
 }
-type Claims = { sub: string; email: string; role: "admin" | "member"; exp: number };
+type Claims = { sub: string; email: string; role: "admin" | "member"; exp: number; device_id?: string };
 const encoder = new TextEncoder();
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
@@ -44,7 +44,9 @@ async function auth(req:Request,env:Env):Promise<Claims|null> {
     if(c.exp<=Date.now()/1000) return null;
     if(c.role==="member") {
       const member=await env.DB.prepare("SELECT active FROM users WHERE id=?").bind(c.sub).first<any>();
-      if(!member || member.active!==1) return null;
+      if(!member || member.active!==1 || !c.device_id) return null;
+      const device=await env.DB.prepare("SELECT 1 AS ok FROM user_devices WHERE user_id=? AND device_id=? AND revoked_at IS NULL").bind(c.sub,c.device_id).first<any>();
+      if(!device) return null;
     }
     return c;
   } catch { return null; }
@@ -86,12 +88,19 @@ async function handle(req:Request,env:Env):Promise<Response> {
     }
     const u=await env.DB.prepare("SELECT id,email,password_salt,password_hash,role,active FROM users WHERE email=? COLLATE NOCASE").bind(email).first<any>();
     if(!u||u.active!==1||await passwordHash(password,u.password_salt)!==u.password_hash) return json({error:"Nieprawidłowy e-mail lub hasło."},401);
+    const deviceId=String(b.device_id||"");
+    const deviceName=String(b.device_name||"Android").replace(/[<>\\u0000-\\u001F]/g,"").trim().slice(0,60)||"Android";
+    if(!/^[a-f0-9]{32}$/i.test(deviceId)) return json({error:"Nie udało się rozpoznać tego urządzenia. Zaktualizuj aplikację i spróbuj ponownie."},400);
+    const enrolled=await registerDevice(req,env,u.id,deviceId,deviceName);
+    if(!enrolled.ok) return json({error:enrolled.message},403);
     await env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(new Date().toISOString(),u.id).run();
-    return json({token:await issue(u.email,u.role,env,u.id),user:{email:u.email,role:u.role}});
+    return json({token:await issue(u.email,u.role,env,u.id,deviceId),user:{email:u.email,role:u.role}});
   }
   if(req.method==="POST" && path==="/auth/register") {
     const b=await body(req), email=String(b.email||"").trim().toLowerCase(), code=String(b.invite_code||""), password=String(b.password||"");
-    if(!validEmail(email)||password.length<10||password.length>256||code.length<20) return json({error:"Sprawdź e-mail, kod zaproszenia i hasło (min. 10 znaków)."},400);
+    const deviceId=String(b.device_id||"");
+    const deviceName=String(b.device_name||"Android").replace(/[<>\\u0000-\\u001F]/g,"").trim().slice(0,60)||"Android";
+    if(!validEmail(email)||password.length<10||password.length>256||code.length<20||!/^[a-f0-9]{32}$/i.test(deviceId)) return json({error:"Sprawdź e-mail, kod, hasło i zaktualizuj aplikację, jeśli urządzenie nie jest rozpoznawane."},400);
     const hash=await sha(code);
     const invite=await env.DB.prepare("SELECT id,email,expires_at,used_at FROM invites WHERE token_hash=?").bind(hash).first<any>();
     if(!invite||invite.used_at||invite.expires_at<Date.now()/1000||invite.email.toLowerCase()!==email) return json({error:"Kod zaproszenia jest nieprawidłowy lub wygasł."},403);
@@ -102,7 +111,9 @@ async function handle(req:Request,env:Env):Promise<Response> {
         env.DB.prepare("UPDATE invites SET used_at=? WHERE id=? AND used_at IS NULL").bind(new Date().toISOString(),invite.id)
       ]);
     } catch { return json({error:"Konto dla tego adresu już istnieje albo kod został wykorzystany."},409); }
-    return json({token:await issue(email,"member",env,id),user:{email,role:"member"}},201);
+    const enrolled=await registerDevice(req,env,id,deviceId,deviceName);
+    if(!enrolled.ok) return json({error:enrolled.message},403);
+    return json({token:await issue(email,"member",env,id,deviceId),user:{email,role:"member"}},201);
   }
   if(req.method==="POST" && path==="/admin/invite") {
     const c=await auth(req,env); if(!c||c.role!=="admin") return json({error:"Brak uprawnień administratora."},403);
@@ -118,6 +129,23 @@ async function handle(req:Request,env:Env):Promise<Response> {
     if(!validEmail(email)||email===env.ADMIN_EMAIL.toLowerCase()) return json({error:"Nie można zablokować tego konta."},400);
     const result=await env.DB.prepare("UPDATE users SET active=0 WHERE email=? COLLATE NOCASE").bind(email).run();
     return json({revoked:result.meta.changes>0});
+  }
+  if(req.method==="GET" && path==="/api/devices") {
+    const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
+    if(c.role!=="member") return json({devices:[],alerts:[]});
+    const rows=await env.DB.prepare("SELECT device_id,device_name,first_seen_at,last_seen_at,last_country FROM user_devices WHERE user_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC").bind(c.sub).all<any>();
+    const events=await env.DB.prepare("SELECT event_type,details,created_at FROM security_events WHERE user_id=? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days') ORDER BY id DESC LIMIT 12").bind(c.sub).all<any>();
+    return json({devices:(rows.results||[]).map((d:any)=>({...d,current:d.device_id===c.device_id})),alerts:events.results||[]});
+  }
+  if(req.method==="POST" && path==="/api/devices/revoke") {
+    const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
+    if(c.role!=="member") return json({error:"Ta funkcja dotyczy kont członków."},403);
+    const b=await body(req), deviceId=String(b.device_id||"");
+    if(!deviceId || deviceId===c.device_id) return json({error:"Nie można usunąć urządzenia, na którym jesteś teraz zalogowany."},400);
+    const result=await env.DB.prepare("UPDATE user_devices SET revoked_at=? WHERE user_id=? AND device_id=? AND revoked_at IS NULL").bind(new Date().toISOString(),c.sub,deviceId).run();
+    if(!result.meta.changes) return json({error:"Nie znaleziono aktywnego urządzenia."},404);
+    await env.DB.prepare("INSERT INTO security_events (user_id,event_type,details) VALUES (?,'device_revoked',?)").bind(c.sub,JSON.stringify({device_id:deviceId})).run();
+    return json({ok:true});
   }
   if(req.method==="GET" && path==="/api/feed") {
     const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
