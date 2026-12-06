@@ -191,6 +191,117 @@ class _LoginPageState extends State<LoginPage> {
   );
 }
 
+class SharedChatPage extends StatefulWidget {
+  const SharedChatPage({super.key});
+  @override
+  State<SharedChatPage> createState() => _SharedChatPageState();
+}
+
+class _SharedChatPageState extends State<SharedChatPage> {
+  final input=TextEditingController();
+  final scroll=ScrollController();
+  Timer? poller;
+  List<Map<String,dynamic>> messages=[];
+  String nickname='';
+  String? error;
+  int activeUsers=0;
+  bool loading=true, sending=false;
+
+  @override
+  void initState(){super.initState();_start();}
+  Future<void> _start() async {
+    final prefs=await SharedPreferences.getInstance();
+    nickname=prefs.getString('btts_chat_nickname')??'';
+    if(nickname.isEmpty && mounted){
+      final c=TextEditingController();
+      final chosen=await showDialog<String>(context:context,barrierDismissible:false,builder:(ctx)=>AlertDialog(
+        backgroundColor:panel,title:const Text('USTAW NICK DO CZATU'),
+        content:TextField(controller:c,maxLength:24,decoration:const InputDecoration(hintText:'Np. FanBTTS')),
+        actions:[ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),
+          onPressed:()=>Navigator.pop(ctx,c.text.trim()),child:const Text('ZAPISZ NICK'))],
+      ));
+      c.dispose();
+      if(chosen==null||chosen.trim().length<2){
+        if(mounted) setState(()=>error='Wpisz nick składający się z co najmniej 2 znaków.');
+        return;
+      }
+      nickname=chosen.trim();
+      await prefs.setString('btts_chat_nickname',nickname);
+    }
+    await _load();
+    poller=Timer.periodic(const Duration(seconds:5),(_)=>_load());
+  }
+
+  Future<void> _load() async {
+    try{
+      final data=await ApiSession.chatMessages();
+      if(!mounted)return;
+      final rows=(data['messages'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
+      setState(() { messages=rows; activeUsers=(data['active_users'] as num?)?.toInt()??0; error=null; loading=false; });
+    }catch(e){
+      if(mounted)setState(() { error=e.toString().replaceFirst('Exception: ',''); loading=false; });
+    }
+  }
+
+  Future<void> _send() async {
+    final value=input.text.trim();
+    if(value.isEmpty||sending)return;
+    setState(()=>sending=true);
+    try{
+      await ApiSession.chatSend(nickname,value);
+      input.clear();
+      await _load();
+      if(scroll.hasClients)scroll.animateTo(scroll.position.maxScrollExtent,duration:const Duration(milliseconds:220),curve:Curves.easeOut);
+    }catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));
+    }finally{if(mounted)setState(()=>sending=false);}
+  }
+
+  @override
+  void dispose(){poller?.cancel();input.dispose();scroll.dispose();super.dispose();}
+
+  @override
+  Widget build(BuildContext context)=>Column(children:[
+    Padding(padding:const EdgeInsets.fromLTRB(16,0,16,10),child:Container(
+      padding:const EdgeInsets.all(12),
+      decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(13),border:Border.all(color:red.withValues(alpha:.35))),
+      child:Row(children:[
+        const Icon(Icons.groups,color:red),const SizedBox(width:8),
+        const Expanded(child:Text('WSPÓLNY CZAT BTTS',style:TextStyle(fontWeight:FontWeight.w900))),
+        Container(width:7,height:7,decoration:const BoxDecoration(color:Colors.greenAccent,shape:BoxShape.circle)),
+        const SizedBox(width:5),Text('$activeUsers aktywnych',style:const TextStyle(color:Colors.white60,fontSize:11)),
+      ]))),
+    if(error!=null)Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:4),child:Text(error!,style:const TextStyle(color:Colors.orangeAccent,fontSize:12))),
+    Expanded(child:loading&&messages.isEmpty
+      ? const Center(child:CircularProgressIndicator(color:red))
+      : messages.isEmpty
+        ? const Center(child:Text('Jeszcze cisza na czacie. Napisz pierwszy! ⚽',style:TextStyle(color:Colors.white60)))
+        : ListView.builder(controller:scroll,padding:const EdgeInsets.fromLTRB(14,4,14,12),itemCount:messages.length,
+          itemBuilder:(ctx,i){
+            final m=messages[i];
+            final dt=DateTime.tryParse(m['created_at']?.toString()??'')?.toLocal();
+            final stamp=dt==null?'':dt.hour.toString().padLeft(2,'0')+':'+dt.minute.toString().padLeft(2,'0');
+            return Container(margin:const EdgeInsets.only(bottom:9),padding:const EdgeInsets.all(12),
+              decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(13),border:Border.all(color:Colors.white10)),
+              child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Row(children:[Expanded(child:Text(m['nickname']?.toString()??'Użytkownik',style:const TextStyle(color:red,fontWeight:FontWeight.w900))),
+                  Text(stamp,style:const TextStyle(color:Colors.white38,fontSize:10))]),
+                const SizedBox(height:5),Text(m['message']?.toString()??'',style:const TextStyle(fontSize:14,height:1.3)),
+              ]));
+          })),
+    SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,7,12,8),child:Row(children:[
+      Expanded(child:TextField(controller:input,maxLength:500,minLines:1,maxLines:4,textCapitalization:TextCapitalization.sentences,
+        decoration:InputDecoration(counterText:'',hintText:'Napisz wiadomość...',filled:true,fillColor:panel,
+          border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none),
+          contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:12)),
+        onSubmitted:(_)=>_send())),
+      const SizedBox(width:8),
+      IconButton.filled(onPressed:sending?null:_send,style:IconButton.styleFrom(backgroundColor:red),
+        icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Icon(Icons.send)),
+    ]))),
+  ]);
+}
+
 class Dashboard extends StatefulWidget {
   const Dashboard({super.key});
   @override
@@ -364,7 +475,7 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'HISTORIA SOLO', 'POWIADOMIENIA', 'CIEKAWOSTKI PIŁKARSKIE'];
+    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'HISTORIA SOLO', 'POWIADOMIENIA', 'CIEKAWOSTKI PIŁKARSKIE', 'CZAT SPOŁECZNOŚCI BTTS'];
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 18,
