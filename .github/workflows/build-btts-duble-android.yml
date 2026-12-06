@@ -121,6 +121,10 @@ jobs:
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
           s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
+          import re
+          s, changed = re.subn(r'android:label="[^"]*"', 'android:label="BTTS"', s, count=1)
+          if not changed:
+              s = s.replace("<application", '<application android:label="BTTS"', 1)
           deep_link = """<intent-filter>
                       <action android:name="android.intent.action.VIEW" />
                       <category android:name="android.intent.category.DEFAULT" />
