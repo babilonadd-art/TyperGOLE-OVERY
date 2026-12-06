@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HttpDate;
 import 'package:flutter/material.dart';
@@ -46,6 +47,1346 @@ class ApiSession {
     if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
     if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
     return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<Map<String,dynamic>> chatMessages() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+    await _storage.delete(key:'session_token');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('btts_mobile_feed_v1');
+    await prefs.remove('btts_mobile_feed_fetched_at');
+    await prefs.remove('btts_mobile_feed_attempted_at');
+    token.value = null;
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ApiSession.init();
+  runApp(const BttsDubleApp());
+}
+
+class BttsDubleApp extends StatelessWidget {
+  const BttsDubleApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'BTTS',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: bg,
+      colorScheme: ColorScheme.fromSeed(seedColor: red, brightness: Brightness.dark),
+      appBarTheme: const AppBarTheme(backgroundColor: bg, foregroundColor: Colors.white, elevation: 0),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: panel,
+        indicatorColor: red.withValues(alpha: .2),
+        labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+      ),
+    ),
+    home: apiBaseUrl.isEmpty ? const SetupRequired() : const AuthGate(),
+  );
+}
+
+class SetupRequired extends StatelessWidget {
+  const SetupRequired({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: bg,
+    body: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 224, fit: BoxFit.contain),
+      SizedBox(height: 12),
+      Text('BTTS', style: TextStyle(color: red, fontSize: 24, fontWeight: FontWeight.w900)),
+      SizedBox(height: 12),
+      Text('Prywatny serwer Cloudflare nie został jeszcze skonfigurowany. Aplikacja nie pobiera publicznego pliku z typami.',
+        textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+    ]))),
+  );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+    valueListenable: ApiSession.token,
+    builder: (context, token, _) => token == null ? const LoginPage() : const Dashboard(),
+  );
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+class _LoginPageState extends State<LoginPage> {
+  final email=TextEditingController(), password=TextEditingController();
+  bool busy=false;
+  String? message;
+  Future<void> signIn() async {
+    setState((){busy=true;message=null;});
+    try { await ApiSession.login(email.text.trim(),password.text); }
+    catch(e){if(mounted)setState(()=>message=e.toString().replaceFirst('Exception: ',''));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> register() async {
+    final e=TextEditingController(text:email.text.trim());
+    final code=TextEditingController(), pass=TextEditingController(), confirm=TextEditingController();
+    String? err;
+    await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
+      backgroundColor:panel,title:const Text('DOŁĄCZ Z KODEM ZAPROSZENIA'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:e,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'E-mail')),
+        TextField(controller:code,decoration:const InputDecoration(labelText:'Kod zaproszenia')),
+        TextField(controller:pass,obscureText:true,decoration:const InputDecoration(labelText:'Hasło (min. 10 znaków)')),
+        TextField(controller:confirm,obscureText:true,decoration:const InputDecoration(labelText:'Powtórz hasło')),
+        if(err!=null) Padding(padding:const EdgeInsets.only(top:10),child:Text(err!,style:const TextStyle(color:Colors.orangeAccent))),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
+        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:busy?null:() async {
+          if(pass.text.length<10||pass.text!=confirm.text){setDialog(()=>err='Hasło musi mieć min. 10 znaków i oba pola muszą być zgodne.');return;}
+          setDialog(()=>busy=true);
+          try{await ApiSession.register(e.text.trim(),code.text.trim(),pass.text);if(ctx.mounted)Navigator.pop(ctx);}
+          catch(ex){setDialog(()=>err=ex.toString().replaceFirst('Exception: ',''));}
+          finally{if(mounted)setState(()=>busy=false);}
+        },child:const Text('UTWÓRZ KONTO')),
+      ],
+    )));
+    e.dispose();code.dispose();pass.dispose();confirm.dispose();
+  }
+  @override
+  void dispose(){email.dispose();password.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    backgroundColor:bg,body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
+      child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+        Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 224, fit: BoxFit.contain),
+        const SizedBox(height:8),
+        const Text('BTTS',style:TextStyle(color:red,fontSize:26,fontWeight:FontWeight.w900,letterSpacing:1.5)),
+        const SizedBox(height:8),
+        const Text('Prywatny dostęp tylko na zaproszenie',style:TextStyle(color:Colors.white60)),
+        const SizedBox(height:28),
+        TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'E-mail',filled:true,fillColor:panel,border:OutlineInputBorder())),
+        const SizedBox(height:12),
+        TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Hasło',filled:true,fillColor:panel,border:OutlineInputBorder()),onSubmitted:(_)=>busy?null:signIn()),
+        if(message!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(message!,style:const TextStyle(color:Colors.orangeAccent))),
+        const SizedBox(height:18),
+        SizedBox(width:double.infinity,child:ElevatedButton(onPressed:busy?null:signIn,style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:14)),child:Text(busy?'LOGOWANIE…':'ZALOGUJ SIĘ'))),
+        TextButton(onPressed:busy?null:register,child:const Text('Mam kod zaproszenia',style:TextStyle(color:Colors.white70))),
+      ]),
+    ))),
+  );
+}
+
+class SharedChatPage extends StatefulWidget {
+  const SharedChatPage({super.key});
+  @override
+  State<SharedChatPage> createState() => _SharedChatPageState();
+}
+
+class _SharedChatPageState extends State<SharedChatPage> {
+  final input=TextEditingController();
+  final scroll=ScrollController();
+  Timer? poller;
+  List<Map<String,dynamic>> messages=[];
+  String nickname='';
+  String? error;
+  int activeUsers=0;
+  bool loading=true, sending=false;
+  @override
+  void initState(){super.initState();_start();}
+  Future<void> _start() async {
+    final prefs=await SharedPreferences.getInstance();
+    nickname=prefs.getString('btts_chat_nickname')??'';
+    if(nickname.isEmpty && mounted){
+      final c=TextEditingController();
+      final chosen=await showDialog<String>(context:context,barrierDismissible:false,builder:(ctx)=>AlertDialog(
+        backgroundColor:panel,title:const Text('USTAW NICK DO CZATU'),
+        content:TextField(controller:c,maxLength:24,decoration:const InputDecoration(hintText:'Np. FanBTTS')),
+        actions:[ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),
+          onPressed:()=>Navigator.pop(ctx,c.text.trim()),child:const Text('ZAPISZ NICK'))],
+      ));
+      if(chosen==null||chosen.trim().length<2){if(mounted)Navigator.pop(context);return;}
+      nickname=chosen.trim();
+      await prefs.setString('btts_chat_nickname',nickname);
+    }
+    await _load();
+    poller=Timer.periodic(const Duration(seconds:5),(_)=>_load());
+  }
+  Future<void> _load() async {
+    try{
+      final data=await ApiSession.chatMessages();
+      if(!mounted)return;
+      final rows=(data['messages'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
+      setState(()=>{messages=rows,activeUsers=(data['active_users'] as num?)?.toInt()??0,error=null,loading=false});
+    }catch(e){if(mounted)setState(()=>{error=e.toString().replaceFirst('Exception: ',''),loading=false});}
+  }
+  Future<void> _send() async {
+    final value=input.text.trim();
+    if(value.isEmpty||sending)return;
+    setState(()=>sending=true);
+    try{
+      await ApiSession.chatSend(nickname,value);
+      input.clear();
+      await _load();
+      if(scroll.hasClients)scroll.animateTo(scroll.position.maxScrollExtent,duration:const Duration(milliseconds:220),curve:Curves.easeOut);
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}
+    finally{if(mounted)setState(()=>sending=false);}
+  }
+  @override
+  void dispose(){poller?.cancel();input.dispose();scroll.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context)=>Column(children:[
+    Padding(padding:const EdgeInsets.fromLTRB(16,0,16,10),child:Container(
+      padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(13),border:Border.all(color:red.withValues(alpha:.35))),
+      child:Row(children:[const Icon(Icons.groups,color:red),const SizedBox(width:8),const Expanded(child:Text('WSPÓLNY CZAT BTTS',style:TextStyle(fontWeight:FontWeight.w900))),
+        Container(width:7,height:7,decoration:const BoxDecoration(color:Colors.greenAccent,shape:BoxShape.circle)),const SizedBox(width:5),
+        Text('$activeUsers aktywnych',style:const TextStyle(color:Colors.white60,fontSize:11))]))),
+    if(error!=null)Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:4),child:Text(error!,style:const TextStyle(color:Colors.orangeAccent,fontSize:12))),
+    Expanded(child:loading&&messages.isEmpty?const Center(child:CircularProgressIndicator(color:red)):
+      messages.isEmpty?const Center(child:Text('Jeszcze cisza na czacie. Napisz pierwszy! ⚽',style:TextStyle(color:Colors.white60))):
+      ListView.builder(controller:scroll,padding:const EdgeInsets.fromLTRB(14,4,14,12),itemCount:messages.length,
+        itemBuilder:(ctx,i){final m=messages[i];final dt=DateTime.tryParse(m['created_at']?.toString()??'')?.toLocal();
+          final stamp=dt==null?'': '${dt.hour.toString().padLeft(2,'0')}:${dt.minute.toString().padLeft(2,'0')}';
+          return Container(margin:const EdgeInsets.only(bottom:9),padding:const EdgeInsets.all(12),
+            decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(13),border:Border.all(color:Colors.white10)),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Row(children:[Expanded(child:Text(m['nickname']?.toString()??'Użytkownik',style:const TextStyle(color:red,fontWeight:FontWeight.w900))),
+                Text(stamp,style:const TextStyle(color:Colors.white38,fontSize:10))]),
+              const SizedBox(height:5),Text(m['message']?.toString()??'',style:const TextStyle(fontSize:14,height:1.3)),
+            ]));
+        })),
+    SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,7,12,8),child:Row(children:[
+      Expanded(child:TextField(controller:input,maxLength:500,minLines:1,maxLines:4,textCapitalization:TextCapitalization.sentences,
+        decoration:InputDecoration(counterText:'',hintText:'Napisz wiadomość...',filled:true,fillColor:panel,
+          border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none),
+          contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:12)),
+        onSubmitted:(_)=>_send())),
+      const SizedBox(width:8),IconButton.filled(onPressed:sending?null:_send,style:IconButton.styleFrom(backgroundColor:red),
+        icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Icon(Icons.send))
+    ]))),
+  ]);
+}
+
+class Dashboard extends StatefulWidget {
+  const Dashboard({super.key});
+  @override
+  State<Dashboard> createState() => _DashboardState();
+}
+
+class _DashboardState extends State<Dashboard> {
+  int tab = 0;
+  bool loading = false;
+  String? error;
+  Map<String, dynamic> feed = {};
+  List<Map<String, String>> footballNews = [];
+  bool newsLoading = false;
+  String? newsError;
+  DateTime? newsUpdatedAt;
+  List<Map<String, dynamic>> get singles => (feed['singles'] as List? ?? feed['picks'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+  String get today => feed['today']?.toString() ?? DateTime.now().toIso8601String().substring(0,10);
+
+  static const _feedCacheKey = 'btts_mobile_feed_v1';
+  static const _feedFetchedAtKey = 'btts_mobile_feed_fetched_at';
+  static const _feedAttemptedAtKey = 'btts_mobile_feed_attempted_at';
+  static const _feedCacheTtl = Duration(minutes: 15);
+  static const _minimumManualRefreshGap = Duration(minutes: 15);
+
+  @override
+  void initState() { super.initState(); loadCachedThenRefresh(); }
+
+  String _xmlText(String input) {
+    var value = input.replaceAll(RegExp(r'<!\[CDATA\[(.*?)\]\]>', dotAll: true), r'$1');
+    value = value.replaceAll(RegExp(r'<[^>]+>'), ' ');
+    value = value
+      .replaceAll('&amp;', '&').replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'").replaceAll('&apos;', "'")
+      .replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+    value = value.replaceAllMapped(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m[1]!)));
+    value = value.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) => String.fromCharCode(int.parse(m[1]!, radix: 16)));
+    return value.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  String _rssTag(String item, String tag) {
+    final match = RegExp('<$tag(?:\\s[^>]*)?>([\\s\\S]*?)</$tag>', caseSensitive: false).firstMatch(item);
+    return match == null ? '' : _xmlText(match.group(1)!);
+  }
+
+  DateTime? _rssDate(String value) {
+    try { return HttpDate.parse(value); } catch (_) { return DateTime.tryParse(value); }
+  }
+
+  Future<void> loadFootballNews() async {
+    if (newsLoading) return;
+    setState(() { newsLoading = true; newsError = null; });
+    const urls = [
+      'https://news.google.com/rss/search?q=pi%C5%82ka%20no%C5%BCna%20ciekawostki%20OR%20rekordy%20futbol&hl=pl&gl=PL&ceid=PL:pl',
+      'https://news.google.com/rss/search?q=pi%C5%82ka%20no%C5%BCna%20najnowsze&hl=pl&gl=PL&ceid=PL:pl',
+    ];
+    try {
+      final responses = await Future.wait(urls.map((url) => http.get(
+        Uri.parse(url),
+        headers: {'User-Agent': 'BTTS-Android/1.0'},
+      ).timeout(const Duration(seconds: 18)).catchError((_) => http.Response('', 503))));
+      final found = <Map<String, String>>[];
+      for (final response in responses) {
+        if (response.statusCode < 200 || response.statusCode >= 300) continue;
+        final xml = response.body;
+        for (final match in RegExp(r'<item>([\s\S]*?)</item>', caseSensitive: false).allMatches(xml)) {
+          final item = match.group(1)!;
+          final title = _rssTag(item, 'title');
+          final link = _rssTag(item, 'link');
+          if (title.isEmpty || link.isEmpty || found.any((x) => x['link'] == link)) continue;
+          final source = _rssTag(item, 'source');
+          final description = _rssTag(item, 'description');
+          final published = _rssTag(item, 'pubDate');
+          found.add({
+            'title': title,
+            'description': description,
+            'link': link,
+            'source': source.isEmpty ? 'Google News · wiadomości piłkarskie' : source,
+            'published': published,
+          });
+        }
+      }
+      found.sort((a, b) {
+        final da = _rssDate(a['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final db = _rssDate(b['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return db.compareTo(da);
+      });
+      if (!mounted) return;
+      setState(() {
+        footballNews = found.take(30).toList();
+        newsUpdatedAt = DateTime.now();
+        newsError = footballNews.isEmpty ? 'Nie udało się pobrać świeżych materiałów. Spróbuj ponownie za chwilę.' : null;
+        newsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { newsError = 'Brak połączenia z serwisem wiadomości. Sprawdź internet i spróbuj ponownie.'; newsLoading = false; });
+    }
+  }
+
+  Future<void> loadCachedThenRefresh() async {
+    final prefs = await SharedPreferences.getInstance();
+    final cached = prefs.getString(_feedCacheKey);
+    if (cached != null) {
+      try {
+        final decoded = jsonDecode(cached);
+        if (decoded is Map<String, dynamic> && mounted) {
+          setState(() { feed = decoded; loading = false; error = null; });
+        }
+      } catch (_) {
+        await prefs.remove(_feedCacheKey);
+        await prefs.remove(_feedFetchedAtKey);
+      }
+    }
+    final fetchedAt = prefs.getInt(_feedFetchedAtKey);
+    final age = fetchedAt == null ? null : DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(fetchedAt));
+    if (age != null && age < _feedCacheTtl) return;
+    await refresh(force: false);
+  }
+
+  Future<void> inviteFriend() async {
+    final controller=TextEditingController();
+    final address=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+      backgroundColor:panel,title:const Text('ZAPROŚ ZNAJOMEGO'),
+      content:TextField(controller:controller,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'Adres e-mail znajomego')),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
+        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:()=>Navigator.pop(ctx,controller.text.trim()),child:const Text('UTWÓRZ KOD')),
+      ],
+    ));
+    controller.dispose();
+    if(address==null||address.isEmpty)return;
+    try{
+      final result=await ApiSession.invite(address);
+      final code=result['invite_code']?.toString()??'';
+      if(!mounted)return;
+      await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+        backgroundColor:panel,title:const Text('KOD ZAPROSZENIA GOTOWY'),
+        content:SelectableText('E-mail: $address\n\nKod do przekazania znajomemu:\n$code\n\nKod jest jednorazowy i ważny 7 dni. Przekaż go prywatnie. Aplikacja nie wysyła e-maili.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ZAMKNIJ'))],
+      ));
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}
+  }
+
+  Future<void> refresh({bool force = true}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final fetchedAt = prefs.getInt(_feedFetchedAtKey);
+    if (!force && fetchedAt != null && Duration(milliseconds: nowMs - fetchedAt) < _feedCacheTtl) return;
+    final attemptedAt = prefs.getInt(_feedAttemptedAtKey);
+    if (!force && attemptedAt != null && Duration(milliseconds: nowMs - attemptedAt) < _minimumManualRefreshGap) return;
+    if (!mounted) return;
+    await prefs.setInt(_feedAttemptedAtKey, nowMs);
+    setState((){loading=true;error=null;});
+    try{
+      final decoded=await ApiSession.feed();
+      await prefs.setString(_feedCacheKey, jsonEncode(decoded));
+      await prefs.setInt(_feedFetchedAtKey, DateTime.now().millisecondsSinceEpoch);
+      if(!mounted)return;
+      setState((){feed=decoded;loading=false;});
+    }catch(e){
+      if(!mounted)return;
+      setState((){
+        error = feed.isEmpty ? e.toString().replaceFirst('Exception: ','') : null;
+        loading=false;
+      });
+      if (feed.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nie udało się odświeżyć. Wyświetlam ostatnio zapisane typy.')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'HISTORIA SOLO', 'POWIADOMIENIA', 'CIEKAWOSTKI PIŁKARSKIE', 'CZAT SPOŁECZNOŚCI BTTS'];
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 18,
+        title: Row(children: [
+          Image.asset('assets/btts_bull_logo.jpg', width: 62, height: 45, fit: BoxFit.contain),
+          const SizedBox(width: 8),
+          Text('BTTS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+          SizedBox(width: 5),
+          Text('SOLO', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+        ]),
+        actions: [
+          IconButton(onPressed: loading ? null : () => refresh(force: true), icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
+          IconButton(onPressed: inviteFriend, icon: const Icon(Icons.person_add_alt_1, color: red), tooltip: 'Zaproś znajomego'),
+          IconButton(onPressed: ApiSession.logout, icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
+        ],
+      ),
+      body: SafeArea(child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 5, 16, 12),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF31080D), Color(0xFF111111)]),
+              border: Border.all(color: red.withValues(alpha: .6)),
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Center(
+                child: Image.asset(
+                  'assets/btts_bull_logo.jpg',
+                  width: 230,
+                  height: 166,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(titles[tab], style: const TextStyle(color: red, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2)),
+              const SizedBox(height: 5),
+              const Text('BTTS', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1)),
+              const SizedBox(height: 3),
+              Text('Aktualizacja: ${feed['updated_at'] ?? 'oczekuje na dane'}', style: const TextStyle(color: Colors.white60, fontSize: 10)),
+            ]),
+          ),
+        ),
+        if (loading) const LinearProgressIndicator(color: red, minHeight: 2),
+        Expanded(child: _page()),
+      ])),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (v) { setState(() => tab = v); if (v == 4) loadFootballNews(); },
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Dzisiaj'),
+          NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Analiza'),
+          NavigationDestination(icon: Icon(Icons.history), label: 'Historia'),
+          NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Alerty'),
+          NavigationDestination(icon: Icon(Icons.lightbulb_outline), selectedIcon: Icon(Icons.lightbulb), label: 'Ciekawostki'),\n          NavigationDestination(icon: Icon(Icons.forum_outlined), selectedIcon: Icon(Icons.forum), label: 'Czat'),
+        ],
+      ),
+    );
+  }
+
+  List<Map<String,dynamic>> _numberForDisplay(List<Map<String,dynamic>> items, {bool newestFirst = false}) {
+    final ordered = List<Map<String,dynamic>>.from(items);
+    ordered.sort((a, b) {
+      final dateA = (a['date'] ?? a['match_date'] ?? '').toString();
+      final dateB = (b['date'] ?? b['match_date'] ?? '').toString();
+      final dateOrder = newestFirst ? dateB.compareTo(dateA) : dateA.compareTo(dateB);
+      if (dateOrder != 0) return dateOrder;
+      final timeA = (a['kickoff_time'] ?? a['kickoff'] ?? '').toString();
+      final timeB = (b['kickoff_time'] ?? b['kickoff'] ?? '').toString();
+      final parsedA = DateTime.tryParse(timeA);
+      final parsedB = DateTime.tryParse(timeB);
+      if (parsedA != null && parsedB != null) return parsedA.compareTo(parsedB);
+      final timeOrder = timeA.compareTo(timeB);
+      if (timeOrder != 0) return timeOrder;
+      return (a['id'] ?? '').toString().compareTo((b['id'] ?? '').toString());
+    });
+    final numbered = <Map<String,dynamic>>[];
+    String? currentDate;
+    var dayNumber = 0;
+    for (final item in ordered) {
+      final date = (item['date'] ?? item['match_date'] ?? '').toString();
+      if (date != currentDate) {
+        currentDate = date;
+        dayNumber = 0;
+      }
+      dayNumber++;
+      numbered.add({...item, 'number': dayNumber});
+    }
+    return numbered;
+  }
+
+  Widget _page() {
+    if (error != null && feed.isEmpty) return _message(Icons.cloud_off, error!, 'PONÓW PRÓBĘ', refresh);
+    if (loading && feed.isEmpty) return const Center(child: CircularProgressIndicator(color: red));
+    switch (tab) {
+      case 0:
+        final todays = _numberForDisplay(singles.where((d) => (d['date'] ?? d['match_date']) == today).toList());
+        return _list(todays, empty: 'Na dziś nie ma jeszcze opublikowanych typów SOLO.');
+      case 1:
+        final todays = _numberForDisplay(singles.where((d) => (d['date'] ?? d['match_date']) == today).toList());
+        if (todays.isEmpty) return _message(Icons.query_stats, 'Analizy pojawią się po opublikowaniu typów SOLO.', null, null);
+        return ListView(padding: const EdgeInsets.fromLTRB(16, 5, 16, 20), children: [
+          for (final d in todays) ...[
+            _singleCard(d, analysis: true),
+            const SizedBox(height: 12),
+          ]
+        ]);
+      case 2:
+        final past = _numberForDisplay(singles.where((d) => ((d['date'] ?? d['match_date'])?.toString() ?? '') .compareTo(today) < 0).toList(), newestFirst: true);
+        return _list(past, empty: 'Historia typów SOLO pojawi się tutaj.');
+      case 3:
+        return _message(Icons.notifications_active_outlined,
+          'Powiadomienia push będą kolejnym etapem. Na razie możesz odświeżać aplikację przyciskiem u góry.',
+          'ODŚWIEŻ DANE', refresh);
+      default:
+        return _triviaPage();
+    }
+  }
+
+  Widget _triviaPage() {
+    final updated = newsUpdatedAt == null ? 'Jeszcze nie pobrano' :
+      '${newsUpdatedAt!.hour.toString().padLeft(2, '0')}:${newsUpdatedAt!.minute.toString().padLeft(2, '0')}';
+    return RefreshIndicator(
+      color: red,
+      onRefresh: loadFootballNews,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 5, 16, 24),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF31080D), Color(0xFF171717)]),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: red.withValues(alpha: .55)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.public, color: red, size: 30),
+              const SizedBox(width: 12),
+              const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('PIŁKARSKIE WIEŚCI NA ŻYWO', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.0)),
+                SizedBox(height: 4),
+                Text('Świeże ciekawostki i wiadomości z internetu.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ])),
+              IconButton(onPressed: newsLoading ? null : loadFootballNews, icon: const Icon(Icons.refresh, color: red), tooltip: 'Pobierz aktualności'),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Text('OSTATNIE POBRANIE: $updated  ·  ŹRÓDŁO: GOOGLE NEWS RSS', style: const TextStyle(color: Colors.white38, fontSize: 9, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          if (newsLoading && footballNews.isEmpty)
+            const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: red))),
+          if (newsError != null)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14)),
+              child: Column(children: [
+                Text(newsError!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 10),
+                ElevatedButton(onPressed: newsLoading ? null : loadFootballNews, style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white), child: const Text('SPRÓBUJ PONOWNIE')),
+              ]),
+            ),
+          for (final item in footballNews) ...[
+            Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(item['source'] ?? 'Wiadomości piłkarskie', style: const TextStyle(color: red, fontSize: 10, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 7),
+                Text(item['title'] ?? '', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.3)),
+                if ((item['description'] ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  Text(item['description']!, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
+                ],
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: Text(item['published'] ?? '', style: const TextStyle(color: Colors.white38, fontSize: 9))),
+                  TextButton(onPressed: () async {
+                    final uri = Uri.tryParse(item['link'] ?? '');
+                    if (uri != null && uri.scheme == 'https') await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }, child: const Text('CZYTAJ ARTYKUŁ', style: TextStyle(color: red, fontSize: 10, fontWeight: FontWeight.w900))),
+                ]),
+              ]),
+            ),
+            const SizedBox(height: 11),
+          ],
+          if (!newsLoading && footballNews.isEmpty && newsError == null)
+            const Padding(padding: EdgeInsets.all(24), child: Text('Przeciągnij w dół, aby pobrać najnowsze wiadomości.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54))),
+        ],
+      ),
+    );
+  }
+
+  Widget _list(List<Map<String,dynamic>> items, {required String empty}) {
+    if (items.isEmpty) return _message(Icons.sports_soccer, empty, 'ODŚWIEŻ', refresh);
+    final grouped = <String, List<Map<String,dynamic>>>{};
+    for (final item in items) {
+      final date = (item['date'] ?? item['match_date'] ?? '').toString();
+      grouped.putIfAbsent(date, () => <Map<String,dynamic>>[]).add(item);
+    }
+    return RefreshIndicator(
+      color: red,
+      onRefresh: refresh,
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 22), children: [
+        for (final entry in grouped.entries) ...[
+          Container(
+            margin: const EdgeInsets.only(top: 8, bottom: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF26090D),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: red.withValues(alpha: .75)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.calendar_month, color: red, size: 18),
+              const SizedBox(width: 9),
+              Expanded(child: Text(
+                entry.key.isEmpty ? 'DATA NIEPODANA' : 'MECZE Z DNIA  ${entry.key}',
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8),
+              )),
+              Text('${entry.value.length} TYPÓW', style: const TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.w800)),
+            ]),
+          ),
+          for (final d in entry.value) ...[
+            _singleCard(d),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ]),
+    );
+  }
+
+  Widget _singleCard(Map<String,dynamic> p, {bool analysis = false}) {
+    final resultStatus = (p['result_status'] ?? '').toString();
+    final settled = p['settled'] == true || resultStatus == 'won' || resultStatus == 'lost';
+    final won = p['won'] is bool ? p['won'] as bool : resultStatus == 'won' ? true : resultStatus == 'lost' ? false : null;
+    final status = !settled ? 'OCZEKUJE' : won == true ? 'WYGRANY' : won == false ? 'PRZEGRANY' : (p['result_label'] ?? 'ROZLICZONY').toString();
+    final statusColor = !settled ? Colors.orangeAccent : won == true ? Colors.greenAccent : won == false ? red : Colors.white70;
+    final date = (p['date'] ?? p['match_date'] ?? '').toString();
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text('SOLO #${p['number'] ?? '?'}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const Spacer(),
+          Text(status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: statusColor)),
+        ]),
+        if (date.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Text('DATA MECZU: $date', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        ],
+        const SizedBox(height: 12),
+        _leg(p, analysis: analysis),
+        const Divider(height: 24, color: Colors.white12),
+        Row(children: [
+          const Text('KURS BTTS FT', style: TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.bold)),
+          const Spacer(),
+          Text(p['odds']?.toString() ?? '—', style: const TextStyle(color: red, fontSize: 22, fontWeight: FontWeight.w900)),
+        ]),
+        if (settled && (p['score'] ?? p['settled_score']) != null && (p['score'] ?? p['settled_score']).toString().isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 5), child: Text('WYNIK: ${p['score'] ?? p['settled_score']}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold))),
+      ]),
+    );
+  }
+
+  Widget _leg(Map<String,dynamic> p, {bool analysis = false}) {
+    final kickoffRaw = (p['kickoff_time'] ?? p['kickoff'] ?? '').toString();
+    final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
+    final time = kickoff != null
+        ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
+        : RegExp(r'^\\d{1,2}:\\d{2}$').hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
+    final a = Map<String,dynamic>.from(p['analysis'] as Map? ?? {});
+    final metrics = Map<String,dynamic>.from(a['metrics'] as Map? ?? {});
+    final score = a['score'];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(p['league']?.toString().isNotEmpty == true ? p['league'].toString() : 'Liga niepodana',
+        style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 4),
+      Text('$time  ·  ${p['home'] ?? '—'} vs ${p['away'] ?? '—'}',
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 6),
+      Row(children: [
+        Text('BTTS FT  ·  kurs ${p['odds'] ?? '—'}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        const Spacer(),
+        if (p['settled'] == true) Text(p['score']?.toString() ?? 'ROZLICZONY', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+        if (p['bet_url']?.toString().startsWith('https://') == true)
+          TextButton(onPressed: () => launchUrl(Uri.parse(p['bet_url']), mode: LaunchMode.externalApplication), child: const Text('Kurs', style: TextStyle(color: red))),
+      ]),
+      if (analysis) ...[
+        const SizedBox(height: 7),
+        Text('Ocena modelu: ${score ?? 'brak'}  ·  Metoda: ${a['method'] ?? '—'}',
+          style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        const SizedBox(height: 3),
+        Text('Próba: dom ${(a['samples'] as Map?)?['home'] ?? 0}, wyjazd ${(a['samples'] as Map?)?['away'] ?? 0}',
+          style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        if (metrics['model_probability'] != null)
+          Text('Prawdopodobieństwo modelu: ${(100 * (metrics['model_probability'] as num)).toStringAsFixed(1)}%',
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
+      ],
+    ]);
+  }
+
+  Widget _message(IconData icon, String message, String? action, VoidCallback? callback) => Center(
+    child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 42, color: red),
+      const SizedBox(height: 14),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.5)),
+      if (action != null && callback != null) ...[
+        const SizedBox(height: 14),
+        ElevatedButton(onPressed: callback, style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white), child: Text(action)),
+      ],
+    ])),
+  );
+}
+), '')}/api/chat'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<void> chatSend(String nickname,String message) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+    await _storage.delete(key:'session_token');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('btts_mobile_feed_v1');
+    await prefs.remove('btts_mobile_feed_fetched_at');
+    await prefs.remove('btts_mobile_feed_attempted_at');
+    token.value = null;
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ApiSession.init();
+  runApp(const BttsDubleApp());
+}
+
+class BttsDubleApp extends StatelessWidget {
+  const BttsDubleApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'BTTS',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: bg,
+      colorScheme: ColorScheme.fromSeed(seedColor: red, brightness: Brightness.dark),
+      appBarTheme: const AppBarTheme(backgroundColor: bg, foregroundColor: Colors.white, elevation: 0),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: panel,
+        indicatorColor: red.withValues(alpha: .2),
+        labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+      ),
+    ),
+    home: apiBaseUrl.isEmpty ? const SetupRequired() : const AuthGate(),
+  );
+}
+
+class SetupRequired extends StatelessWidget {
+  const SetupRequired({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: bg,
+    body: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 224, fit: BoxFit.contain),
+      SizedBox(height: 12),
+      Text('BTTS', style: TextStyle(color: red, fontSize: 24, fontWeight: FontWeight.w900)),
+      SizedBox(height: 12),
+      Text('Prywatny serwer Cloudflare nie został jeszcze skonfigurowany. Aplikacja nie pobiera publicznego pliku z typami.',
+        textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+    ]))),
+  );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+    valueListenable: ApiSession.token,
+    builder: (context, token, _) => token == null ? const LoginPage() : const Dashboard(),
+  );
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+class _LoginPageState extends State<LoginPage> {
+  final email=TextEditingController(), password=TextEditingController();
+  bool busy=false;
+  String? message;
+  Future<void> signIn() async {
+    setState((){busy=true;message=null;});
+    try { await ApiSession.login(email.text.trim(),password.text); }
+    catch(e){if(mounted)setState(()=>message=e.toString().replaceFirst('Exception: ',''));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> register() async {
+    final e=TextEditingController(text:email.text.trim());
+    final code=TextEditingController(), pass=TextEditingController(), confirm=TextEditingController();
+    String? err;
+    await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
+      backgroundColor:panel,title:const Text('DOŁĄCZ Z KODEM ZAPROSZENIA'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:e,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'E-mail')),
+        TextField(controller:code,decoration:const InputDecoration(labelText:'Kod zaproszenia')),
+        TextField(controller:pass,obscureText:true,decoration:const InputDecoration(labelText:'Hasło (min. 10 znaków)')),
+        TextField(controller:confirm,obscureText:true,decoration:const InputDecoration(labelText:'Powtórz hasło')),
+        if(err!=null) Padding(padding:const EdgeInsets.only(top:10),child:Text(err!,style:const TextStyle(color:Colors.orangeAccent))),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
+        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:busy?null:() async {
+          if(pass.text.length<10||pass.text!=confirm.text){setDialog(()=>err='Hasło musi mieć min. 10 znaków i oba pola muszą być zgodne.');return;}
+          setDialog(()=>busy=true);
+          try{await ApiSession.register(e.text.trim(),code.text.trim(),pass.text);if(ctx.mounted)Navigator.pop(ctx);}
+          catch(ex){setDialog(()=>err=ex.toString().replaceFirst('Exception: ',''));}
+          finally{if(mounted)setState(()=>busy=false);}
+        },child:const Text('UTWÓRZ KONTO')),
+      ],
+    )));
+    e.dispose();code.dispose();pass.dispose();confirm.dispose();
+  }
+  @override
+  void dispose(){email.dispose();password.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    backgroundColor:bg,body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
+      child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+        Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 224, fit: BoxFit.contain),
+        const SizedBox(height:8),
+        const Text('BTTS',style:TextStyle(color:red,fontSize:26,fontWeight:FontWeight.w900,letterSpacing:1.5)),
+        const SizedBox(height:8),
+        const Text('Prywatny dostęp tylko na zaproszenie',style:TextStyle(color:Colors.white60)),
+        const SizedBox(height:28),
+        TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'E-mail',filled:true,fillColor:panel,border:OutlineInputBorder())),
+        const SizedBox(height:12),
+        TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Hasło',filled:true,fillColor:panel,border:OutlineInputBorder()),onSubmitted:(_)=>busy?null:signIn()),
+        if(message!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(message!,style:const TextStyle(color:Colors.orangeAccent))),
+        const SizedBox(height:18),
+        SizedBox(width:double.infinity,child:ElevatedButton(onPressed:busy?null:signIn,style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:14)),child:Text(busy?'LOGOWANIE…':'ZALOGUJ SIĘ'))),
+        TextButton(onPressed:busy?null:register,child:const Text('Mam kod zaproszenia',style:TextStyle(color:Colors.white70))),
+      ]),
+    ))),
+  );
+}
+
+class Dashboard extends StatefulWidget {
+  const Dashboard({super.key});
+  @override
+  State<Dashboard> createState() => _DashboardState();
+}
+
+class _DashboardState extends State<Dashboard> {
+  int tab = 0;
+  bool loading = false;
+  String? error;
+  Map<String, dynamic> feed = {};
+  List<Map<String, String>> footballNews = [];
+  bool newsLoading = false;
+  String? newsError;
+  DateTime? newsUpdatedAt;
+  List<Map<String, dynamic>> get singles => (feed['singles'] as List? ?? feed['picks'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+  String get today => feed['today']?.toString() ?? DateTime.now().toIso8601String().substring(0,10);
+
+  static const _feedCacheKey = 'btts_mobile_feed_v1';
+  static const _feedFetchedAtKey = 'btts_mobile_feed_fetched_at';
+  static const _feedAttemptedAtKey = 'btts_mobile_feed_attempted_at';
+  static const _feedCacheTtl = Duration(minutes: 15);
+  static const _minimumManualRefreshGap = Duration(minutes: 15);
+
+  @override
+  void initState() { super.initState(); loadCachedThenRefresh(); }
+
+  String _xmlText(String input) {
+    var value = input.replaceAll(RegExp(r'<!\[CDATA\[(.*?)\]\]>', dotAll: true), r'$1');
+    value = value.replaceAll(RegExp(r'<[^>]+>'), ' ');
+    value = value
+      .replaceAll('&amp;', '&').replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'").replaceAll('&apos;', "'")
+      .replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+    value = value.replaceAllMapped(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m[1]!)));
+    value = value.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) => String.fromCharCode(int.parse(m[1]!, radix: 16)));
+    return value.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  String _rssTag(String item, String tag) {
+    final match = RegExp('<$tag(?:\\s[^>]*)?>([\\s\\S]*?)</$tag>', caseSensitive: false).firstMatch(item);
+    return match == null ? '' : _xmlText(match.group(1)!);
+  }
+
+  DateTime? _rssDate(String value) {
+    try { return HttpDate.parse(value); } catch (_) { return DateTime.tryParse(value); }
+  }
+
+  Future<void> loadFootballNews() async {
+    if (newsLoading) return;
+    setState(() { newsLoading = true; newsError = null; });
+    const urls = [
+      'https://news.google.com/rss/search?q=pi%C5%82ka%20no%C5%BCna%20ciekawostki%20OR%20rekordy%20futbol&hl=pl&gl=PL&ceid=PL:pl',
+      'https://news.google.com/rss/search?q=pi%C5%82ka%20no%C5%BCna%20najnowsze&hl=pl&gl=PL&ceid=PL:pl',
+    ];
+    try {
+      final responses = await Future.wait(urls.map((url) => http.get(
+        Uri.parse(url),
+        headers: {'User-Agent': 'BTTS-Android/1.0'},
+      ).timeout(const Duration(seconds: 18)).catchError((_) => http.Response('', 503))));
+      final found = <Map<String, String>>[];
+      for (final response in responses) {
+        if (response.statusCode < 200 || response.statusCode >= 300) continue;
+        final xml = response.body;
+        for (final match in RegExp(r'<item>([\s\S]*?)</item>', caseSensitive: false).allMatches(xml)) {
+          final item = match.group(1)!;
+          final title = _rssTag(item, 'title');
+          final link = _rssTag(item, 'link');
+          if (title.isEmpty || link.isEmpty || found.any((x) => x['link'] == link)) continue;
+          final source = _rssTag(item, 'source');
+          final description = _rssTag(item, 'description');
+          final published = _rssTag(item, 'pubDate');
+          found.add({
+            'title': title,
+            'description': description,
+            'link': link,
+            'source': source.isEmpty ? 'Google News · wiadomości piłkarskie' : source,
+            'published': published,
+          });
+        }
+      }
+      found.sort((a, b) {
+        final da = _rssDate(a['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final db = _rssDate(b['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return db.compareTo(da);
+      });
+      if (!mounted) return;
+      setState(() {
+        footballNews = found.take(30).toList();
+        newsUpdatedAt = DateTime.now();
+        newsError = footballNews.isEmpty ? 'Nie udało się pobrać świeżych materiałów. Spróbuj ponownie za chwilę.' : null;
+        newsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { newsError = 'Brak połączenia z serwisem wiadomości. Sprawdź internet i spróbuj ponownie.'; newsLoading = false; });
+    }
+  }
+
+  Future<void> loadCachedThenRefresh() async {
+    final prefs = await SharedPreferences.getInstance();
+    final cached = prefs.getString(_feedCacheKey);
+    if (cached != null) {
+      try {
+        final decoded = jsonDecode(cached);
+        if (decoded is Map<String, dynamic> && mounted) {
+          setState(() { feed = decoded; loading = false; error = null; });
+        }
+      } catch (_) {
+        await prefs.remove(_feedCacheKey);
+        await prefs.remove(_feedFetchedAtKey);
+      }
+    }
+    final fetchedAt = prefs.getInt(_feedFetchedAtKey);
+    final age = fetchedAt == null ? null : DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(fetchedAt));
+    if (age != null && age < _feedCacheTtl) return;
+    await refresh(force: false);
+  }
+
+  Future<void> inviteFriend() async {
+    final controller=TextEditingController();
+    final address=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+      backgroundColor:panel,title:const Text('ZAPROŚ ZNAJOMEGO'),
+      content:TextField(controller:controller,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'Adres e-mail znajomego')),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
+        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:()=>Navigator.pop(ctx,controller.text.trim()),child:const Text('UTWÓRZ KOD')),
+      ],
+    ));
+    controller.dispose();
+    if(address==null||address.isEmpty)return;
+    try{
+      final result=await ApiSession.invite(address);
+      final code=result['invite_code']?.toString()??'';
+      if(!mounted)return;
+      await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+        backgroundColor:panel,title:const Text('KOD ZAPROSZENIA GOTOWY'),
+        content:SelectableText('E-mail: $address\n\nKod do przekazania znajomemu:\n$code\n\nKod jest jednorazowy i ważny 7 dni. Przekaż go prywatnie. Aplikacja nie wysyła e-maili.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ZAMKNIJ'))],
+      ));
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}
+  }
+
+  Future<void> refresh({bool force = true}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final fetchedAt = prefs.getInt(_feedFetchedAtKey);
+    if (!force && fetchedAt != null && Duration(milliseconds: nowMs - fetchedAt) < _feedCacheTtl) return;
+    final attemptedAt = prefs.getInt(_feedAttemptedAtKey);
+    if (!force && attemptedAt != null && Duration(milliseconds: nowMs - attemptedAt) < _minimumManualRefreshGap) return;
+    if (!mounted) return;
+    await prefs.setInt(_feedAttemptedAtKey, nowMs);
+    setState((){loading=true;error=null;});
+    try{
+      final decoded=await ApiSession.feed();
+      await prefs.setString(_feedCacheKey, jsonEncode(decoded));
+      await prefs.setInt(_feedFetchedAtKey, DateTime.now().millisecondsSinceEpoch);
+      if(!mounted)return;
+      setState((){feed=decoded;loading=false;});
+    }catch(e){
+      if(!mounted)return;
+      setState((){
+        error = feed.isEmpty ? e.toString().replaceFirst('Exception: ','') : null;
+        loading=false;
+      });
+      if (feed.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nie udało się odświeżyć. Wyświetlam ostatnio zapisane typy.')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'HISTORIA SOLO', 'POWIADOMIENIA', 'CIEKAWOSTKI PIŁKARSKIE'];
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 18,
+        title: Row(children: [
+          Image.asset('assets/btts_bull_logo.jpg', width: 62, height: 45, fit: BoxFit.contain),
+          const SizedBox(width: 8),
+          Text('BTTS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+          SizedBox(width: 5),
+          Text('SOLO', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+        ]),
+        actions: [
+          IconButton(onPressed: loading ? null : () => refresh(force: true), icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
+          IconButton(onPressed: inviteFriend, icon: const Icon(Icons.person_add_alt_1, color: red), tooltip: 'Zaproś znajomego'),
+          IconButton(onPressed: ApiSession.logout, icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
+        ],
+      ),
+      body: SafeArea(child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 5, 16, 12),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF31080D), Color(0xFF111111)]),
+              border: Border.all(color: red.withValues(alpha: .6)),
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Center(
+                child: Image.asset(
+                  'assets/btts_bull_logo.jpg',
+                  width: 230,
+                  height: 166,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(titles[tab], style: const TextStyle(color: red, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2)),
+              const SizedBox(height: 5),
+              const Text('BTTS', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1)),
+              const SizedBox(height: 3),
+              Text('Aktualizacja: ${feed['updated_at'] ?? 'oczekuje na dane'}', style: const TextStyle(color: Colors.white60, fontSize: 10)),
+            ]),
+          ),
+        ),
+        if (loading) const LinearProgressIndicator(color: red, minHeight: 2),
+        Expanded(child: _page()),
+      ])),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (v) { setState(() => tab = v); if (v == 4) loadFootballNews(); },
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Dzisiaj'),
+          NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Analiza'),
+          NavigationDestination(icon: Icon(Icons.history), label: 'Historia'),
+          NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Alerty'),
+          NavigationDestination(icon: Icon(Icons.lightbulb_outline), selectedIcon: Icon(Icons.lightbulb), label: 'Ciekawostki'),
+        ],
+      ),
+    );
+  }
+
+  List<Map<String,dynamic>> _numberForDisplay(List<Map<String,dynamic>> items, {bool newestFirst = false}) {
+    final ordered = List<Map<String,dynamic>>.from(items);
+    ordered.sort((a, b) {
+      final dateA = (a['date'] ?? a['match_date'] ?? '').toString();
+      final dateB = (b['date'] ?? b['match_date'] ?? '').toString();
+      final dateOrder = newestFirst ? dateB.compareTo(dateA) : dateA.compareTo(dateB);
+      if (dateOrder != 0) return dateOrder;
+      final timeA = (a['kickoff_time'] ?? a['kickoff'] ?? '').toString();
+      final timeB = (b['kickoff_time'] ?? b['kickoff'] ?? '').toString();
+      final parsedA = DateTime.tryParse(timeA);
+      final parsedB = DateTime.tryParse(timeB);
+      if (parsedA != null && parsedB != null) return parsedA.compareTo(parsedB);
+      final timeOrder = timeA.compareTo(timeB);
+      if (timeOrder != 0) return timeOrder;
+      return (a['id'] ?? '').toString().compareTo((b['id'] ?? '').toString());
+    });
+    final numbered = <Map<String,dynamic>>[];
+    String? currentDate;
+    var dayNumber = 0;
+    for (final item in ordered) {
+      final date = (item['date'] ?? item['match_date'] ?? '').toString();
+      if (date != currentDate) {
+        currentDate = date;
+        dayNumber = 0;
+      }
+      dayNumber++;
+      numbered.add({...item, 'number': dayNumber});
+    }
+    return numbered;
+  }
+
+  Widget _page() {
+    if (error != null && feed.isEmpty) return _message(Icons.cloud_off, error!, 'PONÓW PRÓBĘ', refresh);
+    if (loading && feed.isEmpty) return const Center(child: CircularProgressIndicator(color: red));
+    switch (tab) {
+      case 0:
+        final todays = _numberForDisplay(singles.where((d) => (d['date'] ?? d['match_date']) == today).toList());
+        return _list(todays, empty: 'Na dziś nie ma jeszcze opublikowanych typów SOLO.');
+      case 1:
+        final todays = _numberForDisplay(singles.where((d) => (d['date'] ?? d['match_date']) == today).toList());
+        if (todays.isEmpty) return _message(Icons.query_stats, 'Analizy pojawią się po opublikowaniu typów SOLO.', null, null);
+        return ListView(padding: const EdgeInsets.fromLTRB(16, 5, 16, 20), children: [
+          for (final d in todays) ...[
+            _singleCard(d, analysis: true),
+            const SizedBox(height: 12),
+          ]
+        ]);
+      case 2:
+        final past = _numberForDisplay(singles.where((d) => ((d['date'] ?? d['match_date'])?.toString() ?? '') .compareTo(today) < 0).toList(), newestFirst: true);
+        return _list(past, empty: 'Historia typów SOLO pojawi się tutaj.');
+      case 3:
+        return _message(Icons.notifications_active_outlined,
+          'Powiadomienia push będą kolejnym etapem. Na razie możesz odświeżać aplikację przyciskiem u góry.',
+          'ODŚWIEŻ DANE', refresh);
+      default:
+        return _triviaPage();
+    }
+  }
+
+  Widget _triviaPage() {
+    final updated = newsUpdatedAt == null ? 'Jeszcze nie pobrano' :
+      '${newsUpdatedAt!.hour.toString().padLeft(2, '0')}:${newsUpdatedAt!.minute.toString().padLeft(2, '0')}';
+    return RefreshIndicator(
+      color: red,
+      onRefresh: loadFootballNews,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 5, 16, 24),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF31080D), Color(0xFF171717)]),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: red.withValues(alpha: .55)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.public, color: red, size: 30),
+              const SizedBox(width: 12),
+              const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('PIŁKARSKIE WIEŚCI NA ŻYWO', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.0)),
+                SizedBox(height: 4),
+                Text('Świeże ciekawostki i wiadomości z internetu.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ])),
+              IconButton(onPressed: newsLoading ? null : loadFootballNews, icon: const Icon(Icons.refresh, color: red), tooltip: 'Pobierz aktualności'),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Text('OSTATNIE POBRANIE: $updated  ·  ŹRÓDŁO: GOOGLE NEWS RSS', style: const TextStyle(color: Colors.white38, fontSize: 9, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          if (newsLoading && footballNews.isEmpty)
+            const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: red))),
+          if (newsError != null)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14)),
+              child: Column(children: [
+                Text(newsError!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 10),
+                ElevatedButton(onPressed: newsLoading ? null : loadFootballNews, style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white), child: const Text('SPRÓBUJ PONOWNIE')),
+              ]),
+            ),
+          for (final item in footballNews) ...[
+            Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(item['source'] ?? 'Wiadomości piłkarskie', style: const TextStyle(color: red, fontSize: 10, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 7),
+                Text(item['title'] ?? '', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.3)),
+                if ((item['description'] ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  Text(item['description']!, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
+                ],
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: Text(item['published'] ?? '', style: const TextStyle(color: Colors.white38, fontSize: 9))),
+                  TextButton(onPressed: () async {
+                    final uri = Uri.tryParse(item['link'] ?? '');
+                    if (uri != null && uri.scheme == 'https') await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }, child: const Text('CZYTAJ ARTYKUŁ', style: TextStyle(color: red, fontSize: 10, fontWeight: FontWeight.w900))),
+                ]),
+              ]),
+            ),
+            const SizedBox(height: 11),
+          ],
+          if (!newsLoading && footballNews.isEmpty && newsError == null)
+            const Padding(padding: EdgeInsets.all(24), child: Text('Przeciągnij w dół, aby pobrać najnowsze wiadomości.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54))),
+        ],
+      ),
+    );
+  }
+
+  Widget _list(List<Map<String,dynamic>> items, {required String empty}) {
+    if (items.isEmpty) return _message(Icons.sports_soccer, empty, 'ODŚWIEŻ', refresh);
+    final grouped = <String, List<Map<String,dynamic>>>{};
+    for (final item in items) {
+      final date = (item['date'] ?? item['match_date'] ?? '').toString();
+      grouped.putIfAbsent(date, () => <Map<String,dynamic>>[]).add(item);
+    }
+    return RefreshIndicator(
+      color: red,
+      onRefresh: refresh,
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 22), children: [
+        for (final entry in grouped.entries) ...[
+          Container(
+            margin: const EdgeInsets.only(top: 8, bottom: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF26090D),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: red.withValues(alpha: .75)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.calendar_month, color: red, size: 18),
+              const SizedBox(width: 9),
+              Expanded(child: Text(
+                entry.key.isEmpty ? 'DATA NIEPODANA' : 'MECZE Z DNIA  ${entry.key}',
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8),
+              )),
+              Text('${entry.value.length} TYPÓW', style: const TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.w800)),
+            ]),
+          ),
+          for (final d in entry.value) ...[
+            _singleCard(d),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ]),
+    );
+  }
+
+  Widget _singleCard(Map<String,dynamic> p, {bool analysis = false}) {
+    final resultStatus = (p['result_status'] ?? '').toString();
+    final settled = p['settled'] == true || resultStatus == 'won' || resultStatus == 'lost';
+    final won = p['won'] is bool ? p['won'] as bool : resultStatus == 'won' ? true : resultStatus == 'lost' ? false : null;
+    final status = !settled ? 'OCZEKUJE' : won == true ? 'WYGRANY' : won == false ? 'PRZEGRANY' : (p['result_label'] ?? 'ROZLICZONY').toString();
+    final statusColor = !settled ? Colors.orangeAccent : won == true ? Colors.greenAccent : won == false ? red : Colors.white70;
+    final date = (p['date'] ?? p['match_date'] ?? '').toString();
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text('SOLO #${p['number'] ?? '?'}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const Spacer(),
+          Text(status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: statusColor)),
+        ]),
+        if (date.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Text('DATA MECZU: $date', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        ],
+        const SizedBox(height: 12),
+        _leg(p, analysis: analysis),
+        const Divider(height: 24, color: Colors.white12),
+        Row(children: [
+          const Text('KURS BTTS FT', style: TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.bold)),
+          const Spacer(),
+          Text(p['odds']?.toString() ?? '—', style: const TextStyle(color: red, fontSize: 22, fontWeight: FontWeight.w900)),
+        ]),
+        if (settled && (p['score'] ?? p['settled_score']) != null && (p['score'] ?? p['settled_score']).toString().isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 5), child: Text('WYNIK: ${p['score'] ?? p['settled_score']}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold))),
+      ]),
+    );
+  }
+
+  Widget _leg(Map<String,dynamic> p, {bool analysis = false}) {
+    final kickoffRaw = (p['kickoff_time'] ?? p['kickoff'] ?? '').toString();
+    final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
+    final time = kickoff != null
+        ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
+        : RegExp(r'^\\d{1,2}:\\d{2}$').hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
+    final a = Map<String,dynamic>.from(p['analysis'] as Map? ?? {});
+    final metrics = Map<String,dynamic>.from(a['metrics'] as Map? ?? {});
+    final score = a['score'];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(p['league']?.toString().isNotEmpty == true ? p['league'].toString() : 'Liga niepodana',
+        style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 4),
+      Text('$time  ·  ${p['home'] ?? '—'} vs ${p['away'] ?? '—'}',
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 6),
+      Row(children: [
+        Text('BTTS FT  ·  kurs ${p['odds'] ?? '—'}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        const Spacer(),
+        if (p['settled'] == true) Text(p['score']?.toString() ?? 'ROZLICZONY', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+        if (p['bet_url']?.toString().startsWith('https://') == true)
+          TextButton(onPressed: () => launchUrl(Uri.parse(p['bet_url']), mode: LaunchMode.externalApplication), child: const Text('Kurs', style: TextStyle(color: red))),
+      ]),
+      if (analysis) ...[
+        const SizedBox(height: 7),
+        Text('Ocena modelu: ${score ?? 'brak'}  ·  Metoda: ${a['method'] ?? '—'}',
+          style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        const SizedBox(height: 3),
+        Text('Próba: dom ${(a['samples'] as Map?)?['home'] ?? 0}, wyjazd ${(a['samples'] as Map?)?['away'] ?? 0}',
+          style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        if (metrics['model_probability'] != null)
+          Text('Prawdopodobieństwo modelu: ${(100 * (metrics['model_probability'] as num)).toStringAsFixed(1)}%',
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
+      ],
+    ]);
+  }
+
+  Widget _message(IconData icon, String message, String? action, VoidCallback? callback) => Center(
+    child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 42, color: red),
+      const SizedBox(height: 14),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.5)),
+      if (action != null && callback != null) ...[
+        const SizedBox(height: 14),
+        ElevatedButton(onPressed: callback, style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white), child: Text(action)),
+      ],
+    ])),
+  );
+}
+), '')}/api/chat'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
   }
   static Future<void> logout() async {
     await _storage.delete(key:'session_token');
