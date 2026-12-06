@@ -246,7 +246,7 @@ class _DashboardState extends State<Dashboard> {
     final fetchedAt = prefs.getInt(_feedFetchedAtKey);
     if (!force && fetchedAt != null && Duration(milliseconds: nowMs - fetchedAt) < _feedCacheTtl) return;
     final attemptedAt = prefs.getInt(_feedAttemptedAtKey);
-    if (attemptedAt != null && Duration(milliseconds: nowMs - attemptedAt) < _minimumManualRefreshGap) return;
+    if (!force && attemptedAt != null && Duration(milliseconds: nowMs - attemptedAt) < _minimumManualRefreshGap) return;
     if (!mounted) return;
     await prefs.setInt(_feedAttemptedAtKey, nowMs);
     setState((){loading=true;error=null;});
@@ -349,7 +349,7 @@ class _DashboardState extends State<Dashboard> {
           ]
         ]);
       case 2:
-        final past = singles.where((d) => (d['date'] ?? d['match_date']) != today).toList();
+        final past = singles.where((d) => ((d['date'] ?? d['match_date'])?.toString() ?? '') .compareTo(today) < 0).toList();
         return _list(past, empty: 'Historia typów SOLO pojawi się tutaj.');
       default:
         return _message(Icons.notifications_active_outlined,
@@ -370,9 +370,10 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Widget _singleCard(Map<String,dynamic> p, {bool analysis = false}) {
-    final settled = p['settled'] == true;
-    final won = p['won'];
-    final status = !settled ? 'OCZEKUJE' : won == true ? 'WYGRANY' : won == false ? 'PRZEGRANY' : 'ROZLICZONY';
+    final resultStatus = (p['result_status'] ?? '').toString();
+    final settled = p['settled'] == true || resultStatus == 'won' || resultStatus == 'lost';
+    final won = p['won'] is bool ? p['won'] as bool : resultStatus == 'won' ? true : resultStatus == 'lost' ? false : null;
+    final status = !settled ? 'OCZEKUJE' : won == true ? 'WYGRANY' : won == false ? 'PRZEGRANY' : (p['result_label'] ?? 'ROZLICZONY').toString();
     final statusColor = !settled ? Colors.orangeAccent : won == true ? Colors.greenAccent : won == false ? red : Colors.white70;
     final date = (p['date'] ?? p['match_date'] ?? '').toString();
     return Container(
@@ -396,8 +397,8 @@ class _DashboardState extends State<Dashboard> {
           const Spacer(),
           Text(p['odds']?.toString() ?? '—', style: const TextStyle(color: red, fontSize: 22, fontWeight: FontWeight.w900)),
         ]),
-        if (settled && p['score'] != null && p['score'].toString().isNotEmpty)
-          Padding(padding: const EdgeInsets.only(top: 5), child: Text('WYNIK: ${p['score']}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold))),
+        if (settled && (p['score'] ?? p['settled_score']) != null && (p['score'] ?? p['settled_score']).toString().isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 5), child: Text('WYNIK: ${p['score'] ?? p['settled_score']}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold))),
       ]),
     );
   }
