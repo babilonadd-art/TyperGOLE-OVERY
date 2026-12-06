@@ -10,21 +10,6 @@ const red = Color(0xFFE32636);
 const bg = Color(0xFF090909);
 const panel = Color(0xFF171717);
 
-const footballFacts = <Map<String, String>>[
-  {'category':'MISTRZOSTWA ŚWIATA','title':'Narodziny mundialu','fact':'Pierwsze mistrzostwa świata FIFA rozegrano w 1930 roku w Urugwaju. Gospodarze zostali pierwszymi mistrzami świata.','source':'FIFA · Historia mundialu'},
-  {'category':'MISTRZOSTWA ŚWIATA','title':'Pierwszy strzelec','fact':'Pierwszego gola w historii mistrzostw świata zdobył Francuz Lucien Laurent. Trafił w meczu z Meksykiem w 1930 roku.','source':'FIFA · Archiwum mundialu'},
-  {'category':'REPREZENTACJE','title':'Pięć gwiazdek Brazylii','fact':'Brazylia jest rekordzistą męskich mistrzostw świata — zdobyła tytuł pięć razy.','source':'FIFA · Mistrzowie świata'},
-  {'category':'REPREZENTACJE','title':'Pelé i finał w wieku 17 lat','fact':'Pelé miał 17 lat, gdy zagrał w finale mundialu 1958. W wygranym 5:2 meczu ze Szwecją strzelił dwa gole.','source':'FIFA · Mundial 1958'},
-  {'category':'KLUBY','title':'Pięć triumfów z rzędu','fact':'Real Madryt wygrał pięć pierwszych edycji Pucharu Europy — od sezonu 1955/56 do 1959/60.','source':'UEFA · Historia Pucharu Europy'},
-  {'category':'HISTORIA','title':'Zasady, które uporządkowały futbol','fact':'W 1863 roku w Anglii powstał The Football Association. Jego pierwsze przepisy pomogły ujednolicić zasady gry.','source':'The FA · Historia federacji'},
-  {'category':'NAGRODY','title':'Pierwsza Złota Piłka','fact':'Pierwszą Złotą Piłkę magazynu France Football otrzymał w 1956 roku angielski piłkarz Stanley Matthews.','source':'France Football · Ballon d’Or'},
-  {'category':'MISTRZOSTWA ŚWIATA','title':'Meksyk 1970 i trzecia korona','fact':'Brazylia zdobyła trzeci tytuł mistrza świata w 1970 roku. Po tym triumfie otrzymała na własność oryginalne trofeum Jules’a Rimeta.','source':'FIFA · Mundial 1970'},
-  {'category':'PIŁKA KOBIECA','title':'Pierwszy mundial kobiet','fact':'Pierwsze oficjalne mistrzostwa świata kobiet FIFA odbyły się w 1991 roku w Chinach. Wygrały je Stany Zjednoczone.','source':'FIFA · Historia mundialu kobiet'},
-  {'category':'MISTRZOSTWA ŚWIATA','title':'Anglia na szczycie','fact':'Anglia zdobyła swój jedyny dotąd tytuł mistrza świata mężczyzn w 1966 roku, jako gospodarz turnieju.','source':'FIFA · Mundial 1966'},
-];
-
-
-
 class ApiSession {
   static const _storage = FlutterSecureStorage();
   static final token = ValueNotifier<String?>(null);
@@ -199,6 +184,10 @@ class _DashboardState extends State<Dashboard> {
   bool loading = false;
   String? error;
   Map<String, dynamic> feed = {};
+  List<Map<String, String>> footballNews = [];
+  bool newsLoading = false;
+  String? newsError;
+  DateTime? newsUpdatedAt;
   List<Map<String, dynamic>> get singles => (feed['singles'] as List? ?? feed['picks'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
   String get today => feed['today']?.toString() ?? DateTime.now().toIso8601String().substring(0,10);
 
@@ -210,6 +199,74 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   void initState() { super.initState(); loadCachedThenRefresh(); }
+
+  String _xmlText(String input) {
+    var value = input.replaceAll(RegExp(r'<!\[CDATA\[(.*?)\]\]>', dotAll: true), r'$1');
+    value = value.replaceAll(RegExp(r'<[^>]+>'), ' ');
+    value = value
+      .replaceAll('&amp;', '&').replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'").replaceAll('&apos;', "'")
+      .replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+    value = value.replaceAll(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m[1]!)));
+    value = value.replaceAll(RegExp(r'&#x([0-9a-fA-F]+);'), (m) => String.fromCharCode(int.parse(m[1]!, radix: 16)));
+    return value.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  String _rssTag(String item, String tag) {
+    final match = RegExp('<$tag(?:\\s[^>]*)?>([\\s\\S]*?)</$tag>', caseSensitive: false).firstMatch(item);
+    return match == null ? '' : _xmlText(match.group(1)!);
+  }
+
+  Future<void> loadFootballNews() async {
+    if (newsLoading) return;
+    setState(() { newsLoading = true; newsError = null; });
+    const urls = [
+      'https://news.google.com/rss/search?q=pi%C5%82ka%20no%C5%BCna%20ciekawostki%20OR%20rekordy%20futbol&hl=pl&gl=PL&ceid=PL:pl',
+      'https://news.google.com/rss/search?q=pi%C5%82ka%20no%C5%BCna%20najnowsze&hl=pl&gl=PL&ceid=PL:pl',
+    ];
+    try {
+      final responses = await Future.wait(urls.map((url) => http.get(
+        Uri.parse(url),
+        headers: {'User-Agent': 'BTTS-Android/1.0'},
+      ).timeout(const Duration(seconds: 18)).catchError((_) => http.Response('', 503))));
+      final found = <Map<String, String>>[];
+      for (final response in responses) {
+        if (response.statusCode < 200 || response.statusCode >= 300) continue;
+        final xml = response.body;
+        for (final match in RegExp(r'<item>([\\s\\S]*?)</item>', caseSensitive: false).allMatches(xml)) {
+          final item = match.group(1)!;
+          final title = _rssTag(item, 'title');
+          final link = _rssTag(item, 'link');
+          if (title.isEmpty || link.isEmpty || found.any((x) => x['link'] == link)) continue;
+          final source = _rssTag(item, 'source');
+          final description = _rssTag(item, 'description');
+          final published = _rssTag(item, 'pubDate');
+          found.add({
+            'title': title,
+            'description': description,
+            'link': link,
+            'source': source.isEmpty ? 'Google News · wiadomości piłkarskie' : source,
+            'published': published,
+          });
+        }
+      }
+      found.sort((a, b) {
+        final da = DateTime.tryParse(a['published'] ?? '') ?? (DateTime.tryParse(a['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0));
+        final db = DateTime.tryParse(b['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return db.compareTo(da);
+      });
+      if (!mounted) return;
+      setState(() {
+        footballNews = found.take(30).toList();
+        newsUpdatedAt = DateTime.now();
+        newsError = footballNews.isEmpty ? 'Nie udało się pobrać świeżych materiałów. Spróbuj ponownie za chwilę.' : null;
+        newsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { newsError = 'Brak połączenia z serwisem wiadomości. Sprawdź internet i spróbuj ponownie.'; newsLoading = false; });
+    }
+  }
 
   Future<void> loadCachedThenRefresh() async {
     final prefs = await SharedPreferences.getInstance();
@@ -336,7 +393,7 @@ class _DashboardState extends State<Dashboard> {
       ])),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
-        onDestinationSelected: (v) => setState(() => tab = v),
+        onDestinationSelected: (v) { setState(() => tab = v); if (v == 4) loadFootballNews(); },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Dzisiaj'),
           NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Analiza'),
@@ -377,52 +434,76 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Widget _triviaPage() {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 5, 16, 24),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [Color(0xFF31080D), Color(0xFF171717)]),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: red.withValues(alpha: .55)),
-          ),
-          child: const Row(children: [
-            Icon(Icons.lightbulb, color: red, size: 30),
-            SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('PIŁKARSKA WIEDZA', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-              SizedBox(height: 4),
-              Text('Krótkie fakty, wielkie historie i rekordy futbolu.', style: TextStyle(color: Colors.white70, fontSize: 12)),
-            ])),
-          ]),
-        ),
-        const SizedBox(height: 14),
-        for (var i = 0; i < footballFacts.length; i++) ...[
+    final updated = newsUpdatedAt == null ? 'Jeszcze nie pobrano' :
+      '${newsUpdatedAt!.hour.toString().padLeft(2, '0')}:${newsUpdatedAt!.minute.toString().padLeft(2, '0')}';
+    return RefreshIndicator(
+      color: red,
+      onRefresh: loadFootballNews,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 5, 16, 24),
+        children: [
           Container(
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(color: red.withValues(alpha: .15), borderRadius: BorderRadius.circular(7)),
-                  child: Text(footballFacts[i]['category']!, style: const TextStyle(color: red, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .7)),
-                ),
-                const Spacer(),
-                Text('#${i + 1}', style: const TextStyle(color: Colors.white38, fontSize: 11, fontWeight: FontWeight.bold)),
-              ]),
-              const SizedBox(height: 10),
-              Text(footballFacts[i]['title']!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 7),
-              Text(footballFacts[i]['fact']!, style: const TextStyle(color: Colors.white70, height: 1.45, fontSize: 13)),
-              const SizedBox(height: 10),
-              Text('ŹRÓDŁO: ${footballFacts[i]['source']!}', style: const TextStyle(color: Colors.white38, fontSize: 9, fontWeight: FontWeight.w700)),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF31080D), Color(0xFF171717)]),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: red.withValues(alpha: .55)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.public, color: red, size: 30),
+              const SizedBox(width: 12),
+              const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('PIŁKARSKIE WIEŚCI NA ŻYWO', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.0)),
+                SizedBox(height: 4),
+                Text('Świeże ciekawostki i wiadomości z internetu.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ])),
+              IconButton(onPressed: newsLoading ? null : loadFootballNews, icon: const Icon(Icons.refresh, color: red), tooltip: 'Pobierz aktualności'),
             ]),
           ),
-          const SizedBox(height: 11),
+          const SizedBox(height: 8),
+          Text('OSTATNIE POBRANIE: $updated  ·  ŹRÓDŁO: GOOGLE NEWS RSS', style: const TextStyle(color: Colors.white38, fontSize: 9, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          if (newsLoading && footballNews.isEmpty)
+            const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: red))),
+          if (newsError != null)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14)),
+              child: Column(children: [
+                Text(newsError!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 10),
+                ElevatedButton(onPressed: newsLoading ? null : loadFootballNews, style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white), child: const Text('SPRÓBUJ PONOWNIE')),
+              ]),
+            ),
+          for (final item in footballNews) ...[
+            Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(item['source'] ?? 'Wiadomości piłkarskie', style: const TextStyle(color: red, fontSize: 10, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 7),
+                Text(item['title'] ?? '', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.3)),
+                if ((item['description'] ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  Text(item['description']!, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
+                ],
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: Text(item['published'] ?? '', style: const TextStyle(color: Colors.white38, fontSize: 9))),
+                  TextButton(onPressed: () async {
+                    final uri = Uri.tryParse(item['link'] ?? '');
+                    if (uri != null && uri.scheme == 'https') await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }, child: const Text('CZYTAJ ARTYKUŁ', style: TextStyle(color: red, fontSize: 10, fontWeight: FontWeight.w900))),
+                ]),
+              ]),
+            ),
+            const SizedBox(height: 11),
+          ],
+          if (!newsLoading && footballNews.isEmpty && newsError == null)
+            const Padding(padding: EdgeInsets.all(24), child: Text('Przeciągnij w dół, aby pobrać najnowsze wiadomości.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54))),
         ],
-      ],
+      ),
     );
   }
 
