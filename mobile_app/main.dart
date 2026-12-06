@@ -100,8 +100,12 @@ class ApiSession {
   static const _storage = FlutterSecureStorage();
   static final token = ValueNotifier<String?>(null);
 
+  static const _rememberKey = 'btts_remember_me';
   static Future<void> init() async {
-    token.value = await _storage.read(key: 'session_token');
+    final prefs = await SharedPreferences.getInstance();
+    final remember = prefs.getBool(_rememberKey) ?? true;
+    token.value = remember ? await _storage.read(key: 'session_token') : null;
+    if (!remember) await _storage.delete(key: 'session_token');
   }
 
   static Future<String> _deviceId() async {
@@ -133,18 +137,24 @@ class ApiSession {
     return result;
   }
 
-  static Future<void> _saveAuth(Map<String,dynamic> result) async {
+  static Future<void> _saveAuth(Map<String,dynamic> result, {required bool rememberMe}) async {
     final value = result['token']?.toString();
     if (value == null || value.isEmpty) throw Exception('Serwer nie zwrócił tokenu logowania.');
-    await _storage.write(key:'session_token',value:value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_rememberKey, rememberMe);
+    if (rememberMe) {
+      await _storage.write(key:'session_token',value:value);
+    } else {
+      await _storage.delete(key:'session_token');
+    }
     token.value = value;
   }
 
-  static Future<void> login(String email,String password) async {
+  static Future<void> login(String email,String password, {required bool rememberMe}) async {
     final id = await _deviceId();
     await _saveAuth(await _post('/auth/login',{
       'email':email,'password':password,'device_id':id,'device_name':_deviceName,
-    }));
+    }), rememberMe: rememberMe);
   }
 
   static Future<Map<String,dynamic>> register(String email,String password) async {
@@ -348,10 +358,11 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final email=TextEditingController(), password=TextEditingController();
   bool busy=false;
+  bool rememberMe=true;
   String? message;
   Future<void> signIn() async {
     setState((){busy=true;message=null;});
-    try { await ApiSession.login(email.text.trim(),password.text); }
+    try { await ApiSession.login(email.text.trim(),password.text,rememberMe:rememberMe); }
     catch(e){if(mounted)setState(()=>message=e.toString().replaceFirst('Exception: ',''));}
     finally{if(mounted)setState(()=>busy=false);}
   }
@@ -405,6 +416,16 @@ class _LoginPageState extends State<LoginPage> {
         TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'E-mail',filled:true,fillColor:panel,border:OutlineInputBorder())),
         const SizedBox(height:12),
         TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Hasło',filled:true,fillColor:panel,border:OutlineInputBorder()),onSubmitted:(_)=>busy?null:signIn()),
+        const SizedBox(height:8),
+        CheckboxListTile(
+          value:rememberMe,
+          onChanged:busy?null:(value)=>setState(()=>rememberMe=value??false),
+          contentPadding:EdgeInsets.zero,
+          controlAffinity:ListTileControlAffinity.leading,
+          activeColor:red,
+          title:const Text('Zapamiętaj mnie',style:TextStyle(color:Colors.white70,fontSize:14)),
+          subtitle:const Text('Nie będziesz musiał logować się ponownie na tym urządzeniu.',style:TextStyle(color:Colors.white38,fontSize:11)),
+        ),
         if(message!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(message!,style:const TextStyle(color:Colors.orangeAccent))),
         const SizedBox(height:18),
         SizedBox(width:double.infinity,child:ElevatedButton(onPressed:busy?null:signIn,style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:14)),child:Text(busy?'LOGOWANIE…':'ZALOGUJ SIĘ'))),
