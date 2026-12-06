@@ -1,4 +1,4 @@
-name: Build BTTS DUBLE Android APK
+name: Build BTTS SOLO Android APK
 
 on:
   workflow_dispatch:
@@ -7,6 +7,8 @@ on:
       - app/btts-duble-android
     paths:
       - 'mobile_app/**'
+      - 'scripts/publish_mobile_feed.py'
+      - 'tests/test_mobile_feed.py'
       - '.github/workflows/build-btts-duble-android.yml'
 
 permissions:
@@ -31,38 +33,54 @@ jobs:
           channel: stable
       - name: Generate Android project
         run: flutter create mobile --org pl.bttsduble --project-name btts_duble
-      - name: Download and prepare original BTTS bull logo
+      - name: Prepare the complete original crowned bull artwork
         run: |
-          python -m pip install Pillow
+          python -m pip install Pillow numpy
           curl -fL "https://github.com/user-attachments/assets/f879a56c-d93e-4c11-abb5-c8fe38aa6691" -o /tmp/btts-issue-logo.png
           python - <<'PY'
           from pathlib import Path
-          from PIL import Image
-          import os
+          from PIL import Image, ImageDraw, ImageFont
+          import numpy as np
 
           source = Image.open("/tmp/btts-issue-logo.png").convert("RGB")
-          # Keep the bull artwork, remove the old "BTTS DUBLE" wordmark, and add only "BTTS".
-          from PIL import ImageDraw, ImageFont
-          banner = source.crop((0, 340, 720, 690))
+          # Original artwork area. Rebuild only the left shoulder hidden by the
+          # old BTTS/DUBEL lettering, mirroring the clean right shoulder texture.
+          bull = source.crop((120, 343, 720, 720))
+          pixels = np.asarray(bull).copy()
+          right = Image.fromarray(pixels[:, 300:600]).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+          reflected = np.asarray(right)
+          alpha = np.ones((pixels.shape[0], 300, 1), dtype=np.float32)
+          for x in range(270, 300):
+              alpha[:, x, 0] = (300 - x) / 30.0
+          left = pixels[:, :300].astype(float)
+          pixels[:, :300] = np.clip(left * (1.0 - alpha) + reflected * alpha, 0, 255).astype("uint8")
+          bull = Image.fromarray(pixels)
+
+          # Add breathing room around horns and shoulders: no tight crop
+          # and no black rectangle over the bull.
+          padded = Image.new("RGB", (bull.width + 40, bull.height + 48), (5, 5, 7))
+          padded.paste(bull, (20, 24))
+          padded.thumbnail((680, 420), Image.Resampling.LANCZOS)
+          banner = Image.new("RGB", (720, 520), (5, 5, 7))
+          banner.paste(padded, ((720 - padded.width) // 2, 10))
           draw = ImageDraw.Draw(banner)
-          draw.rectangle((0, 278, 720, 350), fill=(5, 5, 5))
           try:
-              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
+              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 48)
           except OSError:
               font = ImageFont.load_default()
           label = "BTTS"
           bounds = draw.textbbox((0, 0), label, font=font)
           x = (720 - (bounds[2] - bounds[0])) // 2
-          y = 286
-          draw.text((x, y), label, font=font, fill=(227, 38, 54))
+          draw.text((x, 455), label, font=font, fill=(227, 38, 54))
+
           assets = Path("mobile/assets")
           assets.mkdir(parents=True, exist_ok=True)
-          banner.save(assets / "btts_bull_logo.jpg", "JPEG", quality=94, optimize=True)
+          banner.save(assets / "btts_bull_logo.jpg", "JPEG", quality=96, optimize=True)
 
-          # Use the same original artwork for the Android launcher icon, keeping the full banner visible.
-          icon = Image.new("RGB", (512, 512), (5, 5, 5))
+          # Launcher artwork is contained in the square canvas, never center-cropped.
+          icon = Image.new("RGB", (512, 512), (5, 5, 7))
           fitted = banner.copy()
-          fitted.thumbnail((480, 290), Image.Resampling.LANCZOS)
+          fitted.thumbnail((492, 492), Image.Resampling.LANCZOS)
           icon.paste(fitted, ((512 - fitted.width) // 2, (512 - fitted.height) // 2))
           sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
           for density, size in sizes.items():
@@ -73,23 +91,18 @@ jobs:
               rendered.save(target / "ic_launcher_round.png")
               rendered.save(target / "btts_bull_foreground.png")
 
-          # Android 8+ uses adaptive icons; replace Flutter's default launcher bird there too.
           adaptive = Path("mobile/android/app/src/main/res/mipmap-anydpi-v26")
           adaptive.mkdir(parents=True, exist_ok=True)
           xml = """<?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background>
-                  <color android:color="#050505" />
-              </background>
-              <foreground>
-                  <inset android:drawable="@mipmap/btts_bull_foreground" android:inset="8%" />
-              </foreground>
+              <background><color android:color="#050507" /></background>
+              <foreground><inset android:drawable="@mipmap/btts_bull_foreground" android:inset="2%" /></foreground>
           </adaptive-icon>
           """
           (adaptive / "ic_launcher.xml").write_text(xml)
           (adaptive / "ic_launcher_round.xml").write_text(xml)
           PY
-      - name: Install BTTS DUBLE app screen
+      - name: Install BTTS SOLO app screen
         run: |
           cp mobile_app/main.dart mobile/lib/main.dart
           cd mobile
@@ -135,14 +148,9 @@ jobs:
           API_BASE_URL: ${{ vars.CLOUDFLARE_API_URL }}
         run: |
           flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
-      - name: Publish APK to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: btts-duble-latest
-          name: BTTS DUBLE Android
-          target_commitish: ${{ github.sha }}
-          body: "Najnowsza wersja aplikacji BTTS DUBLE na Androida. Pobierz plik app-release.apk."
-          files: mobile/build/app/outputs/flutter-apk/app-release.apk
-          overwrite_files: true
-          make_latest: true
+      - name: Upload APK to the existing GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload btts-duble-latest mobile/build/app/outputs/flutter-apk/app-release.apk --clobber
 

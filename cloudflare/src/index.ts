@@ -124,6 +124,25 @@ async function handle(req:Request,env:Env):Promise<Response> {
     if(!row) return json({error:"Feed jeszcze nie został opublikowany.",doubles:[]},200);
     try { return json(JSON.parse(row.payload)); } catch { return json({error:"Nieprawidłowe dane feedu."},500); }
   }
+  if(req.method==="GET" && path==="/api/chat") {
+    const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
+    const rows=await env.DB.prepare("SELECT id,nickname,message,created_at FROM chat_messages WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 80").all<any>();
+    const active=await env.DB.prepare("SELECT COUNT(DISTINCT user_id) AS count FROM chat_messages WHERE created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 minutes') AND deleted_at IS NULL").first<any>();
+    return json({messages:(rows.results||[]).reverse(),active_users:Number(active?.count||0)});
+  }
+  if(req.method==="POST" && path==="/api/chat") {
+    const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
+    const b=await body(req);
+    const nickname=String(b.nickname||"").replace(/[<>\u0000-\u001F]/g,"").trim().slice(0,24);
+    const message=String(b.message||"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").trim();
+    if(nickname.length<2) return json({error:"Nick musi mieć od 2 do 24 znaków."},400);
+    if(!message||message.length>500) return json({error:"Wiadomość musi mieć od 1 do 500 znaków."},400);
+    const recent=await env.DB.prepare("SELECT created_at FROM chat_messages WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(c.sub).first<any>();
+    if(recent && Date.now()-Date.parse(recent.created_at)<3000) return json({error:"Odczekaj chwilę przed kolejną wiadomością."},429);
+    const result=await env.DB.prepare("INSERT INTO chat_messages (user_id,nickname,message) VALUES (?,?,?)").bind(c.sub,nickname,message).run();
+    const row=await env.DB.prepare("SELECT id,nickname,message,created_at FROM chat_messages WHERE id=?").bind(result.meta.last_row_id).first<any>();
+    return json({message:row},201);
+  }
   if((req.method==="GET" || req.method==="PUT") && path==="/internal/state") {
     const supplied=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"")||"";
     if(!env.FEED_PUBLISH_TOKEN||supplied!==env.FEED_PUBLISH_TOKEN) return json({error:"Unauthorized"},401);
