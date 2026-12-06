@@ -155,7 +155,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context)=>Scaffold(
     backgroundColor:bg,body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
       child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-        Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 254, fit: BoxFit.contain),
+        Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 224, fit: BoxFit.contain),
         const SizedBox(height:8),
         const Text('BTTS',style:TextStyle(color:red,fontSize:26,fontWeight:FontWeight.w900,letterSpacing:1.5)),
         const SizedBox(height:8),
