@@ -41,33 +41,31 @@ jobs:
           import os
 
           source = Image.open("/tmp/btts-issue-logo.png").convert("RGB")
-          # Keep the bull artwork, remove the old "BTTS DUBLE" wordmark, and add only "BTTS".
           from PIL import ImageDraw, ImageFont
-          # The issue attachment is a phone screenshot. Keep the bull artwork,
-          # but fully cover BOTH old text lines ("BTTS" and "DUBEL") before
-          # adding one clean BTTS wordmark. This prevents leftover/cropped text.
-          banner = source.crop((0, 343, 720, 728)).resize((720, 385), Image.Resampling.LANCZOS)
+          # Extract the original crowned bull itself; the old BTTS/DUBEL lettering
+          # is outside this crop, so no black cover-up blocks are needed.
+          bull = source.crop((350, 343, 720, 620))
+          banner = Image.new("RGB", (720, 420), (5, 5, 5))
+          bull.thumbnail((470, 350), Image.Resampling.LANCZOS)
+          banner.paste(bull, ((720 - bull.width) // 2, 0))
           draw = ImageDraw.Draw(banner)
-          draw.rectangle((0, 135, 405, 285), fill=(5, 5, 5))
-          draw.rectangle((0, 280, 720, 385), fill=(5, 5, 5))
-          draw.rectangle((0, 280, 720, 286), fill=(227, 38, 54))
+          draw.line((155, 354, 565, 354), fill=(227, 38, 54), width=4)
           try:
-              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64)
+              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 54)
           except OSError:
               font = ImageFont.load_default()
           label = "BTTS"
           bounds = draw.textbbox((0, 0), label, font=font)
           x = (720 - (bounds[2] - bounds[0])) // 2
-          y = 298
-          draw.text((x, y), label, font=font, fill=(227, 38, 54))
+          draw.text((x, 358), label, font=font, fill=(227, 38, 54))
           assets = Path("mobile/assets")
           assets.mkdir(parents=True, exist_ok=True)
-          banner.save(assets / "btts_bull_logo.jpg", "JPEG", quality=94, optimize=True)
+          banner.save(assets / "btts_bull_logo.jpg", "JPEG", quality=95, optimize=True)
 
-          # Use the same original artwork for the Android launcher icon, keeping the full banner visible.
+          # Launcher icon uses the same clean bull + BTTS artwork.
           icon = Image.new("RGB", (512, 512), (5, 5, 5))
           fitted = banner.copy()
-          fitted.thumbnail((480, 290), Image.Resampling.LANCZOS)
+          fitted.thumbnail((480, 400), Image.Resampling.LANCZOS)
           icon.paste(fitted, ((512 - fitted.width) // 2, (512 - fitted.height) // 2))
           sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
           for density, size in sizes.items():
