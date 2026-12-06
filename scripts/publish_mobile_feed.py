@@ -17,7 +17,9 @@ def build_feed(state, now=None):
     for pick in state.get("picks", []):
         if not isinstance(pick, dict):
             continue
-        if pick.get("market") != "BTTS_FT" or pick.get("delivery_status") != "sent":
+        if (pick.get("market") != "BTTS_FT"
+                or pick.get("delivery_status") != "sent"
+                or not pick.get("mobile_solo_publishable")):
             continue
 
         # FT doubles are stored as two fixture records. The mobile app is SOLO:
