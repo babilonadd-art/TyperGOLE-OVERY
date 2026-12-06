@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Publish a compact, read-only BTTS doubles feed to the authenticated Cloudflare API."""
+"""Publish individual BTTS FT fixtures and their confirmed settlement to the private mobile feed."""
 import json
-import math
 import os
-from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -15,64 +13,60 @@ TZ = ZoneInfo("Europe/Warsaw")
 
 def build_feed(state, now=None):
     now = now or datetime.now(TZ)
-    groups = defaultdict(list)
+    singles = []
     for pick in state.get("picks", []):
         if not isinstance(pick, dict):
             continue
-        if (pick.get("market") != "BTTS_FT"
-                or pick.get("delivery_status") != "sent"
-                or not pick.get("telegram_double_message_id")):
+        if pick.get("market") != "BTTS_FT" or pick.get("delivery_status") != "sent":
             continue
-        groups[str(pick["telegram_double_message_id"])].append(pick)
 
-    doubles = []
-    for legs in groups.values():
-        # A coupon is exactly two fixtures; never publish partial or merged coupons.
-        if len(legs) != 2:
-            continue
-        legs.sort(key=lambda p: (str(p.get("kickoff_time") or ""), int(p.get("pick_number") or 0)))
-        odds = [float(p["odds"]) for p in legs if p.get("odds") is not None]
-        settled = all(bool(p.get("settled")) for p in legs)
-        mobile_legs = []
-        for p in legs:
-            analysis = p.get("analysis") or {}
-            mobile_legs.append({
-                "home": p.get("home", ""),
-                "away": p.get("away", ""),
-                "league": p.get("league", ""),
-                "kickoff": p.get("kickoff_time", ""),
-                "odds": p.get("odds"),
-                "odds_source": p.get("odds_source", ""),
-                "bet_url": p.get("bet_url", ""),
-                "settled": bool(p.get("btts_double_leg_ready")),
-                "won": p.get("btts_double_leg_won"),
-                "score": p.get("btts_double_leg_score") or p.get("settled_score"),
-                "analysis": {
-                    "score": analysis.get("score"),
-                    "method": analysis.get("method"),
-                    "metrics": analysis.get("metrics", {}),
-                    "samples": analysis.get("samples", {}),
-                },
-            })
-        doubles.append({
-            "date": legs[0].get("date", ""),
-            "number": legs[0].get("telegram_double_number") or 0,
-            "status": "settled" if settled else "pending",
-            "won": all(bool(p.get("won")) for p in mobile_legs) if settled else None,
-            "combined_odds": round(math.prod(odds), 2) if len(odds) == 2 else None,
-            "legs": mobile_legs,
+        # FT doubles are stored as two fixture records. The mobile app is SOLO:
+        # expose each published fixture separately and use the per-leg result.
+        leg_settled = bool(pick.get("btts_double_leg_ready"))
+        legacy_settled = bool(pick.get("settled"))
+        settled = leg_settled or legacy_settled
+        won = (pick.get("btts_double_leg_won") if leg_settled
+               else pick.get("won") if legacy_settled else None)
+        score = (pick.get("btts_double_leg_score") if leg_settled
+                 else pick.get("settled_score") if legacy_settled else None)
+        kickoff = str(pick.get("kickoff_time") or pick.get("kickoff") or "")
+        date = str(pick.get("date") or pick.get("match_date") or kickoff[:10])[:10]
+        analysis = pick.get("analysis") or {}
+        singles.append({
+            "number": pick.get("pick_number") or 0,
+            "date": date,
+            "home": pick.get("home", ""),
+            "away": pick.get("away", ""),
+            "league": pick.get("league", ""),
+            "kickoff_time": kickoff,
+            "odds": pick.get("odds"),
+            "odds_source": pick.get("odds_source", ""),
+            "bet_url": pick.get("bet_url", ""),
+            "settled": settled,
+            "won": won,
+            "score": score,
+            "settlement_outcome": pick.get("settlement_outcome"),
+            "settled_at": pick.get("settled_at") or pick.get("btts_double_leg_ready_at"),
+            "analysis": {
+                "score": analysis.get("score"),
+                "method": analysis.get("method"),
+                "metrics": analysis.get("metrics", {}),
+                "samples": analysis.get("samples", {}),
+            },
         })
 
-    doubles.sort(key=lambda d: (d["date"], int(d["number"] or 0)), reverse=True)
+    singles.sort(key=lambda p: (p["date"], str(p["kickoff_time"]), int(p["number"] or 0)), reverse=True)
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "updated_at": now.isoformat(timespec="seconds"),
         "today": now.date().isoformat(),
-        "doubles": doubles,
+        "singles": singles,
         "summary": {
-            "total": len(doubles),
-            "settled": sum(d["status"] == "settled" for d in doubles),
-            "pending": sum(d["status"] == "pending" for d in doubles),
+            "total": len(singles),
+            "settled": sum(p["settled"] for p in singles),
+            "won": sum(p["settled"] and p["won"] is True for p in singles),
+            "lost": sum(p["settled"] and p["won"] is False for p in singles),
+            "pending": sum(not p["settled"] for p in singles),
         },
     }
 
@@ -97,7 +91,7 @@ def publish(payload):
         result = json.loads(response.read().decode("utf-8"))
     if not result.get("ok"):
         raise RuntimeError("Cloudflare nie potwierdził publikacji feedu.")
-    print("Mobile feed: opublikowano %d dubli (%s bajtów)." % (len(payload["doubles"]), result.get("bytes")))
+    print("Mobile feed: opublikowano %d typów SOLO (%s bajtów)." % (len(payload["singles"]), result.get("bytes")))
     return True
 
 
