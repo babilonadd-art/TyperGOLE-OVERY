@@ -147,11 +147,8 @@ class ApiSession {
     }));
   }
 
-  static Future<void> register(String email,String code,String password) async {
-    final id = await _deviceId();
-    await _saveAuth(await _post('/auth/register',{
-      'email':email,'invite_code':code,'password':password,'device_id':id,'device_name':_deviceName,
-    }));
+  static Future<Map<String,dynamic>> register(String email,String password) async {
+    return await _post('/auth/register',{'email':email,'password':password});
   }
 
   static Future<Map<String,dynamic>> devices() async {
@@ -371,29 +368,39 @@ class _LoginPageState extends State<LoginPage> {
   }
   Future<void> register() async {
     final e=TextEditingController(text:email.text.trim());
-    final code=TextEditingController(), pass=TextEditingController(), confirm=TextEditingController();
+    final pass=TextEditingController(), confirm=TextEditingController();
     String? err;
+    bool sending=false;
     await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
-      backgroundColor:panel,title:const Text('DOŁĄCZ Z KODEM ZAPROSZENIA'),
+      backgroundColor:panel,title:const Text('UTWÓRZ KONTO BTTS'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('Rejestracja jest otwarta. Po utworzeniu konta wyślemy link potwierdzający na Twój e-mail.',style:TextStyle(color:Colors.white70,fontSize:12)),
+        const SizedBox(height:12),
         TextField(controller:e,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'E-mail')),
-        TextField(controller:code,decoration:const InputDecoration(labelText:'Kod zaproszenia')),
         TextField(controller:pass,obscureText:true,decoration:const InputDecoration(labelText:'Hasło (min. 10 znaków)')),
         TextField(controller:confirm,obscureText:true,decoration:const InputDecoration(labelText:'Powtórz hasło')),
         if(err!=null) Padding(padding:const EdgeInsets.only(top:10),child:Text(err!,style:const TextStyle(color:Colors.orangeAccent))),
       ])),
       actions:[
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
-        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:busy?null:() async {
-          if(pass.text.length<10||pass.text!=confirm.text){setDialog(()=>err='Hasło musi mieć min. 10 znaków i oba pola muszą być zgodne.');return;}
-          setDialog(()=>busy=true);
-          try{await ApiSession.register(e.text.trim(),code.text.trim(),pass.text);if(ctx.mounted)Navigator.pop(ctx);}
-          catch(ex){setDialog(()=>err=ex.toString().replaceFirst('Exception: ',''));}
-          finally{if(mounted)setState(()=>busy=false);}
-        },child:const Text('UTWÓRZ KONTO')),
+        TextButton(onPressed:sending?null:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
+        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:sending?null:() async {
+          if(!RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(e.text.trim())||pass.text.length<10||pass.text!=confirm.text){
+            setDialog(()=>err='Podaj poprawny e-mail. Hasło musi mieć min. 10 znaków i oba pola muszą być zgodne.');return;
+          }
+          setDialog(()=>sending=true);
+          try{
+            final result=await ApiSession.register(e.text.trim(),pass.text);
+            if(ctx.mounted)Navigator.pop(ctx);
+            if(mounted)setState(()=>message=result['message']?.toString()??'Sprawdź pocztę i potwierdź adres e-mail.');
+          } catch(ex){
+            setDialog(()=>err=ex.toString().replaceFirst('Exception: ',''));
+          } finally {
+            if(ctx.mounted)setDialog(()=>sending=false);
+          }
+        },child:Text(sending?'WYSYŁANIE…':'UTWÓRZ KONTO')),
       ],
     )));
-    e.dispose();code.dispose();pass.dispose();confirm.dispose();
+    e.dispose();pass.dispose();confirm.dispose();
   }
   @override
   void dispose(){email.dispose();password.dispose();super.dispose();}
@@ -404,7 +411,7 @@ class _LoginPageState extends State<LoginPage> {
         Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 224, fit: BoxFit.contain),
         // The bull artwork already carries the BTTS branding; do not repeat it below.
         const SizedBox(height:8),
-        const Text('Prywatny dostęp tylko na zaproszenie',style:TextStyle(color:Colors.white60)),
+        const Text('Zarejestruj konto lub zaloguj się',style:TextStyle(color:Colors.white60)),
         const SizedBox(height:28),
         TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'E-mail',filled:true,fillColor:panel,border:OutlineInputBorder())),
         const SizedBox(height:12),
@@ -412,7 +419,7 @@ class _LoginPageState extends State<LoginPage> {
         if(message!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(message!,style:const TextStyle(color:Colors.orangeAccent))),
         const SizedBox(height:18),
         SizedBox(width:double.infinity,child:ElevatedButton(onPressed:busy?null:signIn,style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:14)),child:Text(busy?'LOGOWANIE…':'ZALOGUJ SIĘ'))),
-        TextButton(onPressed:busy?null:register,child:const Text('Mam kod zaproszenia',style:TextStyle(color:Colors.white70))),
+        TextButton(onPressed:busy?null:register,child:const Text('UTWÓRZ KONTO',style:TextStyle(color:Colors.white70,fontWeight:FontWeight.w800))),
       ]),
     ))),
   );
