@@ -647,7 +647,7 @@ class _SecurityDevicesPageState extends State<SecurityDevicesPage> {
         error=null;loading=false;
       });
     } catch(e) {
-      if(mounted)setState(()=>{error=e.toString().replaceFirst('Exception: ',''),loading=false});
+      if(mounted)setState(() { error=e.toString().replaceFirst('Exception: ',''); loading=false; });
     }
   }
   String _stamp(dynamic value) {
