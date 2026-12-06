@@ -1207,7 +1207,7 @@ class _DashboardState extends State<Dashboard> {
         Row(children: [
           const Icon(Icons.query_stats, color: red, size: 20),
           const SizedBox(width: 8),
-          const Expanded(child: Text('ANALIZA BTTS', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: .8))),
+          Expanded(child: Text('ANALIZA #${p['number'] ?? '?'}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: .8))),
           Text(time, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
         ]),
         const SizedBox(height: 7),
