@@ -177,17 +177,6 @@ class ApiSession {
     }
   }
 
-  static Future<Map<String,dynamic>> invite(String email) async {
-    final r=await http.post(
-      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'email':email}),
-    ).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body) as Map<String,dynamic>;
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
-    return d;
-  }
-
   static Future<Map<String,dynamic>> feed() async {
     final r=await http.get(
       Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
@@ -921,30 +910,6 @@ class _DashboardState extends State<Dashboard> {
     await refresh(force: false);
   }
 
-  Future<void> inviteFriend() async {
-    final controller=TextEditingController();
-    final address=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
-      backgroundColor:panel,title:const Text('ZAPROŚ ZNAJOMEGO'),
-      content:TextField(controller:controller,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'Adres e-mail znajomego')),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ANULUJ')),
-        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),onPressed:()=>Navigator.pop(ctx,controller.text.trim()),child:const Text('UTWÓRZ KOD')),
-      ],
-    ));
-    controller.dispose();
-    if(address==null||address.isEmpty)return;
-    try{
-      final result=await ApiSession.invite(address);
-      final code=result['invite_code']?.toString()??'';
-      if(!mounted)return;
-      await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
-        backgroundColor:panel,title:const Text('KOD ZAPROSZENIA GOTOWY'),
-        content:SelectableText('E-mail: $address\n\nKod do przekazania znajomemu:\n$code\n\nKod jest jednorazowy i ważny 7 dni. Przekaż go prywatnie. Aplikacja nie wysyła e-maili.'),
-        actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ZAMKNIJ'))],
-      ));
-    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}
-  }
-
   Future<void> refresh({bool force = true}) async {
     final prefs = await SharedPreferences.getInstance();
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -995,7 +960,6 @@ class _DashboardState extends State<Dashboard> {
           IconButton(onPressed: ()=>setState(()=>tab=6), icon: const Icon(Icons.notifications_active_outlined,color:red), tooltip:'Alerty'),
           IconButton(onPressed: ()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const SecurityDevicesPage())),
             icon: const Icon(Icons.shield_outlined,color:red),tooltip:'Bezpieczeństwo konta'),
-          IconButton(onPressed: inviteFriend, icon: const Icon(Icons.person_add_alt_1, color: red), tooltip: 'Zaproś znajomego'),
           IconButton(onPressed: ApiSession.logout, icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
         ],
       ),
