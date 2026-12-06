@@ -410,15 +410,35 @@ class _DashboardState extends State<Dashboard> {
     );
   }
 
+  List<Map<String,dynamic>> _numberForDisplay(List<Map<String,dynamic>> items, {bool newestFirst = false}) {
+    final ordered = List<Map<String,dynamic>>.from(items);
+    ordered.sort((a, b) {
+      final dateA = (a['date'] ?? a['match_date'] ?? '').toString();
+      final dateB = (b['date'] ?? b['match_date'] ?? '').toString();
+      final dateOrder = newestFirst ? dateB.compareTo(dateA) : dateA.compareTo(dateB);
+      if (dateOrder != 0) return dateOrder;
+      final timeA = (a['kickoff_time'] ?? a['kickoff'] ?? '').toString();
+      final timeB = (b['kickoff_time'] ?? b['kickoff'] ?? '').toString();
+      final parsedA = DateTime.tryParse(timeA);
+      final parsedB = DateTime.tryParse(timeB);
+      if (parsedA != null && parsedB != null) return parsedA.compareTo(parsedB);
+      return timeA.compareTo(timeB);
+    });
+    return [
+      for (var i = 0; i < ordered.length; i++)
+        {...ordered[i], 'number': i + 1}
+    ];
+  }
+
   Widget _page() {
     if (error != null && feed.isEmpty) return _message(Icons.cloud_off, error!, 'PONÓW PRÓBĘ', refresh);
     if (loading && feed.isEmpty) return const Center(child: CircularProgressIndicator(color: red));
     switch (tab) {
       case 0:
-        final todays = singles.where((d) => (d['date'] ?? d['match_date']) == today).toList();
+        final todays = _numberForDisplay(singles.where((d) => (d['date'] ?? d['match_date']) == today).toList());
         return _list(todays, empty: 'Na dziś nie ma jeszcze opublikowanych typów SOLO.');
       case 1:
-        final todays = singles.where((d) => (d['date'] ?? d['match_date']) == today).toList();
+        final todays = _numberForDisplay(singles.where((d) => (d['date'] ?? d['match_date']) == today).toList());
         if (todays.isEmpty) return _message(Icons.query_stats, 'Analizy pojawią się po opublikowaniu typów SOLO.', null, null);
         return ListView(padding: const EdgeInsets.fromLTRB(16, 5, 16, 20), children: [
           for (final d in todays) ...[
@@ -427,7 +447,7 @@ class _DashboardState extends State<Dashboard> {
           ]
         ]);
       case 2:
-        final past = singles.where((d) => ((d['date'] ?? d['match_date'])?.toString() ?? '') .compareTo(today) < 0).toList();
+        final past = _numberForDisplay(singles.where((d) => ((d['date'] ?? d['match_date'])?.toString() ?? '') .compareTo(today) < 0).toList(), newestFirst: true);
         return _list(past, empty: 'Historia typów SOLO pojawi się tutaj.');
       case 3:
         return _message(Icons.notifications_active_outlined,
