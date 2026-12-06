@@ -66,7 +66,7 @@ jobs:
           # A tall enough canvas keeps the entire animal visible on login, home
           # screen and launcher. Only the clean BTTS wordmark is added.
           banner = Image.new("RGB", (720, 590), (5, 5, 7))
-          bull.thumbnail((600, 494), Image.Resampling.LANCZOS)
+          bull = bull.resize((600, 494), Image.Resampling.LANCZOS)
           banner.paste(bull, ((720 - bull.width) // 2, 0))
           draw = ImageDraw.Draw(banner)
           draw.line((155, 505, 565, 505), fill=(227, 38, 54), width=4)
