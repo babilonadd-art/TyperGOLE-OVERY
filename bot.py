@@ -3668,6 +3668,7 @@ def settle_picks(state, allowed_markets=None):
             legacy.get("market") == BTTS_FT_MARKET
             and legacy.get("telegram_double_message_id")
             and legacy.get("settled")
+            and not legacy.get("mobile_solo_publishable")
             and not legacy.get("btts_double_leg_ready")
         ):
             legacy["btts_double_leg_ready"] = True
@@ -3775,7 +3776,7 @@ def settle_picks(state, allowed_markets=None):
                     period_label = "Wynik końcowy (FT)" if manual_period in ("FT", "FULL_TIME", "KONIEC") else f"Wynik — {manual_period}"
                 else:
                     period_label = "Wynik"
-                if pick.get("market") == BTTS_FT_MARKET:
+                if pick.get("market") == BTTS_FT_MARKET and not pick.get("mobile_solo_publishable"):
                     pick["btts_double_leg_ready"] = True
                     pick["btts_double_leg_won"] = won
                     pick["btts_double_leg_score"] = score_text
@@ -4086,7 +4087,7 @@ def settle_picks(state, allowed_markets=None):
                     live_btts_label = "\n🔴 LIVE — MECZ TRWA"
             else:
                 period_label = "Wynik"
-            if pick.get("market") == BTTS_FT_MARKET:
+            if pick.get("market") == BTTS_FT_MARKET and not pick.get("mobile_solo_publishable"):
                 pick["btts_double_leg_ready"] = True
                 pick["btts_double_leg_won"] = won
                 pick["btts_double_leg_score"] = score_text
