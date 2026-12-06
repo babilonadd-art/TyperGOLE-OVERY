@@ -128,6 +128,53 @@ Future<void> main() async {
   runApp(const BttsDubleApp());
 }
 
+String _accountWatermarkCode(String? token) {
+  if (token == null || token.isEmpty) return '';
+  try {
+    final parts = token.split('.');
+    if (parts.length != 3) return 'MEMBER';
+    final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1])))) as Map;
+    final subject = (payload['sub'] ?? 'BTTS').toString();
+    var hash = 0x811c9dc5;
+    for (final unit in subject.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16).padLeft(8, '0').toUpperCase().substring(0, 6);
+  } catch (_) {
+    return 'MEMBER';
+  }
+}
+
+class AccountWatermarkPainter extends CustomPainter {
+  AccountWatermarkPainter(this.code);
+  final String code;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final painter = TextPainter(
+      text: TextSpan(text: 'BTTS  •  ID $code',
+        style: TextStyle(color: Colors.white.withValues(alpha: .055),
+          fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.rotate(-0.48);
+    final stepX = painter.width + 95;
+    const stepY = 105.0;
+    for (double y = -size.height; y <= size.height; y += stepY) {
+      for (double x = -size.width; x <= size.width; x += stepX) {
+        painter.paint(canvas, Offset(x, y));
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant AccountWatermarkPainter oldDelegate) => oldDelegate.code != code;
+}
+
 class BttsDubleApp extends StatelessWidget {
   const BttsDubleApp({super.key});
   @override
@@ -143,6 +190,19 @@ class BttsDubleApp extends StatelessWidget {
         backgroundColor: panel,
         indicatorColor: red.withValues(alpha: .2),
         labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+      ),
+    ),
+    builder: (context, child) => ValueListenableBuilder<String?>(
+      valueListenable: ApiSession.token,
+      builder: (context, token, _) => Stack(
+        fit: StackFit.expand,
+        children: [
+          child ?? const SizedBox.shrink(),
+          if (token != null)
+            Positioned.fill(child: IgnorePointer(child: CustomPaint(
+              painter: AccountWatermarkPainter(_accountWatermarkCode(token)),
+            ))),
+        ],
       ),
     ),
     home: apiBaseUrl.isEmpty ? const SetupRequired() : const AuthGate(),
@@ -1076,98 +1136,14 @@ class _DashboardState extends State<Dashboard> {
     final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
     final time = kickoff != null
         ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
-        : RegExp(r'^\\d{1,2}:\\d{2}
-    final resultStatus = (p['result_status'] ?? '').toString();
-    final settled = p['settled'] == true || resultStatus == 'won' || resultStatus == 'lost';
-    final won = p['won'] is bool ? p['won'] as bool : resultStatus == 'won' ? true : resultStatus == 'lost' ? false : null;
-    final status = !settled ? 'OCZEKUJE' : won == true ? 'WYGRANY' : won == false ? 'PRZEGRANY' : (p['result_label'] ?? 'ROZLICZONY').toString();
-    final statusColor = !settled ? Colors.orangeAccent : won == true ? Colors.greenAccent : won == false ? red : Colors.white70;
-    final date = (p['date'] ?? p['match_date'] ?? '').toString();
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Text('SOLO #${p['number'] ?? '?'}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1)),
-          const Spacer(),
-          Text(status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: statusColor)),
-        ]),
-        if (date.isNotEmpty) ...[
-          const SizedBox(height: 5),
-          Text('DATA MECZU: $date', style: const TextStyle(color: Colors.white54, fontSize: 10)),
-        ],
-        const SizedBox(height: 12),
-        _leg(p, analysis: analysis),
-        const Divider(height: 24, color: Colors.white12),
-        Row(children: [
-          const Text('KURS BTTS FT', style: TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.bold)),
-          const Spacer(),
-          Text(p['odds']?.toString() ?? '—', style: const TextStyle(color: red, fontSize: 22, fontWeight: FontWeight.w900)),
-        ]),
-        if (settled && (p['score'] ?? p['settled_score']) != null && (p['score'] ?? p['settled_score']).toString().isNotEmpty)
-          Padding(padding: const EdgeInsets.only(top: 5), child: Text('WYNIK: ${p['score'] ?? p['settled_score']}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold))),
-      ]),
-    );
-  }
-
-  Widget _leg(Map<String,dynamic> p, {bool analysis = false}) {
-    final kickoffRaw = (p['kickoff_time'] ?? p['kickoff'] ?? '').toString();
-    final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
-    final time = kickoff != null
-        ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
         : RegExp(r'^\\d{1,2}:\\d{2}$').hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
-    final a = Map<String,dynamic>.from(p['analysis'] as Map? ?? {});
-    final metrics = Map<String,dynamic>.from(a['metrics'] as Map? ?? {});
-    final score = a['score'];
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(p['league']?.toString().isNotEmpty == true ? p['league'].toString() : 'Liga niepodana',
-        style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 4),
-      Text('$time  ·  ${p['home'] ?? '—'} vs ${p['away'] ?? '—'}',
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 6),
-      Row(children: [
-        Text('BTTS FT  ·  kurs ${p['odds'] ?? '—'}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
-        const Spacer(),
-        if (p['settled'] == true) Text(p['score']?.toString() ?? 'ROZLICZONY', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
-        if (p['bet_url']?.toString().startsWith('https://') == true)
-          TextButton(onPressed: () => launchUrl(Uri.parse(p['bet_url']), mode: LaunchMode.externalApplication), child: const Text('Kurs', style: TextStyle(color: red))),
-      ]),
-      if (analysis) ...[
-        const SizedBox(height: 7),
-        Text('Ocena modelu: ${score ?? 'brak'}  ·  Metoda: ${a['method'] ?? '—'}',
-          style: const TextStyle(color: Colors.white70, fontSize: 11)),
-        const SizedBox(height: 3),
-        Text('Próba: dom ${(a['samples'] as Map?)?['home'] ?? 0}, wyjazd ${(a['samples'] as Map?)?['away'] ?? 0}',
-          style: const TextStyle(color: Colors.white54, fontSize: 10)),
-        if (metrics['model_probability'] != null)
-          Text('Prawdopodobieństwo modelu: ${(100 * (metrics['model_probability'] as num)).toStringAsFixed(1)}%',
-            style: const TextStyle(color: Colors.white70, fontSize: 11)),
-      ],
-    ]);
-  }
-
-  Widget _message(IconData icon, String message, String? action, VoidCallback? callback) => Center(
-    child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 42, color: red),
-      const SizedBox(height: 14),
-      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.5)),
-      if (action != null && callback != null) ...[
-        const SizedBox(height: 14),
-        ElevatedButton(onPressed: callback, style: ElevatedButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white), child: Text(action)),
-      ],
-    ])),
-  );
-}
-).hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
     final home = (p['home'] ?? 'Gospodarze').toString();
     final away = (p['away'] ?? 'Goście').toString();
-    int count(String key) => (m[key] as num?)?.round() ?? 0;
-    int sample(String key) => (m[key] as num?)?.round() ?? 0;
-    final hb = count('home_recent_btts');
-    final ab = count('away_recent_btts');
-    final hn = sample('home_recent_played');
-    final an = sample('away_recent_played');
+    int metric(String key) => (m[key] as num?)?.round() ?? 0;
+    final hb = metric('home_recent_btts');
+    final ab = metric('away_recent_btts');
+    final hn = metric('home_recent_played');
+    final an = metric('away_recent_played');
     final homeScored = (m['home_scored_rate'] as num?)?.toDouble();
     final awayScored = (m['away_scored_rate'] as num?)?.toDouble();
     final homeFailed = (m['home_failed_to_score'] as num?)?.toDouble();
@@ -1199,15 +1175,14 @@ class _DashboardState extends State<Dashboard> {
     }
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: panel, borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: red.withValues(alpha: .35)),
-      ),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: red.withValues(alpha: .35))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Icon(Icons.query_stats, color: red, size: 20),
           const SizedBox(width: 8),
-          Expanded(child: Text('ANALIZA #${p['number'] ?? '?'}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: .8))),
+          Expanded(child: Text('ANALIZA #${p['number'] ?? '?'}',
+            style: const TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: .8))),
           Text(time, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
         ]),
         const SizedBox(height: 7),
@@ -1216,17 +1191,21 @@ class _DashboardState extends State<Dashboard> {
         Text('$home vs $away', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
         if (date.isNotEmpty) Text('DATA: $date', style: const TextStyle(color: Colors.white54, fontSize: 10)),
         const Divider(height: 23, color: Colors.white12),
-        const Text('BTTS W OSTATNICH 5 MECZACH', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
+        const Text('BTTS W OSTATNICH MECZACH', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
         if (hasChart) ...[
           bar(home, hb, hn),
           bar(away, ab, an),
         ] else
-          const Padding(padding: EdgeInsets.only(top: 9), child: Text('Brak wystarczających danych z ostatnich meczów — nie pokazujemy zgadywanych statystyk.', style: TextStyle(color: Colors.white54, fontSize: 11))),
+          const Padding(padding: EdgeInsets.only(top: 9),
+            child: Text('Brak wystarczających danych z ostatnich meczów — nie pokazujemy zgadywanych statystyk.',
+              style: TextStyle(color: Colors.white54, fontSize: 11))),
         const Divider(height: 23, color: Colors.white12),
-        const Text('DLACZEGO WARTO ROZWAŻYĆ BTTS?', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
+        const Text('DLACZEGO WARTO ROZWAŻYĆ BTTS?',
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
         const SizedBox(height: 8),
         if (reasons.isEmpty)
-          const Text('Dane nie dają jeszcze wystarczających argumentów. Sprawdź analizę ponownie, gdy pojawi się pełniejsza próbka.', style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4))
+          const Text('Dane nie dają jeszcze wystarczających argumentów. Sprawdź analizę ponownie, gdy pojawi się pełniejsza próbka.',
+            style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4))
         else
           for (final reason in reasons) Padding(
             padding: const EdgeInsets.only(bottom: 6),
