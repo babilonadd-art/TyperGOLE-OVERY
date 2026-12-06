@@ -115,12 +115,12 @@ jobs:
           s = s.replace("  uses-material-design: true", "  uses-material-design: true\n\n  assets:\n    - assets/btts_bull_logo.jpg", 1)
           p.write_text(s)
           PY
-          flutter pub add url_launcher http flutter_secure_storage shared_preferences
+          flutter pub add url_launcher http flutter_secure_storage shared_preferences flutter_local_notifications
           python - <<'PY'
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+          s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
           deep_link = """<intent-filter>
                       <action android:name="android.intent.action.VIEW" />
                       <category android:name="android.intent.category.DEFAULT" />
