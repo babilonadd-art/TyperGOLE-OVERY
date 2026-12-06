@@ -61,7 +61,16 @@ class ApiSession {
   static Future<String> _deviceId() async {
     final prefs = await SharedPreferences.getInstance();
     var value = prefs.getString('btts_installation_device_id');
-    if (value == null || !RegExp(r'^[a-f0-9]{32}
+    final valid = value != null && value.length == 32 &&
+        value.codeUnits.every((c) => (c >= 48 && c <= 57) || (c >= 97 && c <= 102));
+    if (!valid) {
+      final random = Random.secure();
+      value = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      await prefs.setString('btts_installation_device_id', value);
+    }
+    return value!;
+  }
+  static const _deviceName = 'Android • BTTS';
   static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
     final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
       headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
