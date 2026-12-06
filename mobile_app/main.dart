@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:io' show HttpDate, WebSocket;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -57,6 +58,331 @@ class ApiSession {
   static const _storage = FlutterSecureStorage();
   static final token = ValueNotifier<String?>(null);
   static Future<void> init() async { token.value = await _storage.read(key: 'session_token'); }
+  static Future<String> _deviceId() async {
+    final prefs = await SharedPreferences.getInstance();
+    var value = prefs.getString('btts_installation_device_id');
+    if (value == null || !RegExp(r'^[a-f0-9]{32}
+  static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
+    final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
+      headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
+    final decoded = jsonDecode(r.body);
+    final result = decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
+    if (r.statusCode < 200 || r.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'Błąd serwera (${r.statusCode})');
+    return result;
+  }
+  static Future<void> _saveAuth(Map<String,dynamic> result) async {
+    final value = result['token']?.toString();
+    if (value == null || value.isEmpty) throw Exception('Serwer nie zwrócił tokenu logowania.');
+    await _storage.write(key:'session_token',value:value);
+    token.value = value;
+  }
+  static Future<void> login(String email,String password) async {
+    final id = await _deviceId();
+    await _saveAuth(await _post('/auth/login',{'email':email,'password':password,'device_id':id,'device_name':_deviceName}));
+  }
+  static Future<void> register(String email,String code,String password) async {
+    final id = await _deviceId();
+    await _saveAuth(await _post('/auth/register',{'email':email,'invite_code':code,'password':password,'device_id':id,'device_name':_deviceName}));
+  }
+  static Future<Map<String,dynamic>> devices() async {
+    final r = await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+
+  static Future<Map<String,dynamic>> invite(String email) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body) as Map<String,dynamic>;
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
+    return d;
+  }
+  static Future<Map<String,dynamic>> feed() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<Map<String,dynamic>> chatMessages() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<WebSocket> chatLive() async {
+    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
+    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
+    return WebSocket.connect(socketUri.toString(),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+  }
+  static Future<void> chatSend(String nickname,String message) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
+  }
+  static Future<void> logout() async {
+    await _storage.delete(key:'session_token');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('btts_mobile_feed_v1');
+    await prefs.remove('btts_mobile_feed_fetched_at');
+    await prefs.remove('btts_mobile_feed_attempted_at');
+    token.value = null;
+  }).hasMatch(value)) {
+      final random = Random.secure();
+      value = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      await prefs.setString('btts_installation_device_id', value);
+    }
+    return value;
+  }
+  static const _deviceName = 'Android • BTTS';
+  static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
+    final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
+      headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
+    final decoded = jsonDecode(r.body);
+    final result = decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
+    if (r.statusCode < 200 || r.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'Błąd serwera (${r.statusCode})');
+    return result;
+  }
+  static Future<void> _saveAuth(Map<String,dynamic> result) async {
+    final value = result['token']?.toString();
+    if (value == null || value.isEmpty) throw Exception('Serwer nie zwrócił tokenu logowania.');
+    await _storage.write(key:'session_token',value:value);
+    token.value = value;
+  }
+  static Future<void> login(String email,String password) async => _saveAuth(await _post('/auth/login',{'email':email,'password':password}));
+  static Future<void> register(String email,String code,String password) async => _saveAuth(await _post('/auth/register',{'email':email,'invite_code':code,'password':password}));
+  static Future<Map<String,dynamic>> invite(String email) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body) as Map<String,dynamic>;
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
+    return d;
+  }
+  static Future<Map<String,dynamic>> feed() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<Map<String,dynamic>> chatMessages() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<WebSocket> chatLive() async {
+    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
+    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
+    return WebSocket.connect(socketUri.toString(),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+  }
+  static Future<void> chatSend(String nickname,String message) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
+  }
+  static Future<void> logout() async {
+    await _storage.delete(key:'session_token');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('btts_mobile_feed_v1');
+    await prefs.remove('btts_mobile_feed_fetched_at');
+    await prefs.remove('btts_mobile_feed_attempted_at');
+    token.value = null;
+  }), '')}/api/devices'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
+    final d = jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map?d['error']?.toString()??'Nie udało się pobrać urządzeń.':'Błąd pobierania urządzeń.');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<void> revokeDevice(String deviceId) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+
+  static Future<Map<String,dynamic>> invite(String email) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body) as Map<String,dynamic>;
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
+    return d;
+  }
+  static Future<Map<String,dynamic>> feed() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<Map<String,dynamic>> chatMessages() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<WebSocket> chatLive() async {
+    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
+    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
+    return WebSocket.connect(socketUri.toString(),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+  }
+  static Future<void> chatSend(String nickname,String message) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
+  }
+  static Future<void> logout() async {
+    await _storage.delete(key:'session_token');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('btts_mobile_feed_v1');
+    await prefs.remove('btts_mobile_feed_fetched_at');
+    await prefs.remove('btts_mobile_feed_attempted_at');
+    token.value = null;
+  }).hasMatch(value)) {
+      final random = Random.secure();
+      value = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      await prefs.setString('btts_installation_device_id', value);
+    }
+    return value;
+  }
+  static const _deviceName = 'Android • BTTS';
+  static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
+    final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
+      headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
+    final decoded = jsonDecode(r.body);
+    final result = decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
+    if (r.statusCode < 200 || r.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'Błąd serwera (${r.statusCode})');
+    return result;
+  }
+  static Future<void> _saveAuth(Map<String,dynamic> result) async {
+    final value = result['token']?.toString();
+    if (value == null || value.isEmpty) throw Exception('Serwer nie zwrócił tokenu logowania.');
+    await _storage.write(key:'session_token',value:value);
+    token.value = value;
+  }
+  static Future<void> login(String email,String password) async => _saveAuth(await _post('/auth/login',{'email':email,'password':password}));
+  static Future<void> register(String email,String code,String password) async => _saveAuth(await _post('/auth/register',{'email':email,'invite_code':code,'password':password}));
+  static Future<Map<String,dynamic>> invite(String email) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body) as Map<String,dynamic>;
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
+    return d;
+  }
+  static Future<Map<String,dynamic>> feed() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<Map<String,dynamic>> chatMessages() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<WebSocket> chatLive() async {
+    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
+    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
+    return WebSocket.connect(socketUri.toString(),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+  }
+  static Future<void> chatSend(String nickname,String message) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
+  }
+  static Future<void> logout() async {
+    await _storage.delete(key:'session_token');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('btts_mobile_feed_v1');
+    await prefs.remove('btts_mobile_feed_fetched_at');
+    await prefs.remove('btts_mobile_feed_attempted_at');
+    token.value = null;
+  }), '')}/api/devices/revoke'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'device_id':deviceId})).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map?d['error']?.toString()??'Nie udało się usunąć urządzenia.':'Błąd usuwania urządzenia.');
+  }
+  static Future<Map<String,dynamic>> invite(String email) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body) as Map<String,dynamic>;
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
+    return d;
+  }
+  static Future<Map<String,dynamic>> feed() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
+    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<Map<String,dynamic>> chatMessages() async {
+    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
+    return Map<String,dynamic>.from(d as Map);
+  }
+  static Future<WebSocket> chatLive() async {
+    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
+    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
+    return WebSocket.connect(socketUri.toString(),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+  }
+  static Future<void> chatSend(String nickname,String message) async {
+    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
+      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
+    final d=jsonDecode(r.body);
+    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
+    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
+  }
+  static Future<void> logout() async {
+    await _storage.delete(key:'session_token');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('btts_mobile_feed_v1');
+    await prefs.remove('btts_mobile_feed_fetched_at');
+    await prefs.remove('btts_mobile_feed_attempted_at');
+    token.value = null;
+  }).hasMatch(value)) {
+      final random = Random.secure();
+      value = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      await prefs.setString('btts_installation_device_id', value);
+    }
+    return value;
+  }
+  static const _deviceName = 'Android • BTTS';
   static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
     final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
       headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
@@ -296,6 +622,123 @@ class _LoginPageState extends State<LoginPage> {
       ]),
     ))),
   );
+}
+
+class SecurityDevicesPage extends StatefulWidget {
+  const SecurityDevicesPage({super.key});
+  @override
+  State<SecurityDevicesPage> createState() => _SecurityDevicesPageState();
+}
+class _SecurityDevicesPageState extends State<SecurityDevicesPage> {
+  bool loading=true;
+  String? error;
+  List<Map<String,dynamic>> devices=[];
+  List<Map<String,dynamic>> alerts=[];
+
+  @override
+  void initState(){super.initState();_load();}
+  Future<void> _load() async {
+    try {
+      final data=await ApiSession.devices();
+      if(!mounted)return;
+      setState((){
+        devices=(data['devices'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
+        alerts=(data['alerts'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
+        error=null;loading=false;
+      });
+    } catch(e) {
+      if(mounted)setState(()=>{error=e.toString().replaceFirst('Exception: ',''),loading=false});
+    }
+  }
+  String _stamp(dynamic value) {
+    final date=DateTime.tryParse(value?.toString()??'')?.toLocal();
+    if(date==null)return 'Brak danych';
+    return '${date.day.toString().padLeft(2,'0')}.${date.month.toString().padLeft(2,'0')}.${date.year}  ${date.hour.toString().padLeft(2,'0')}:${date.minute.toString().padLeft(2,'0')}';
+  }
+  String _alertText(Map<String,dynamic> item) {
+    switch(item['event_type']) {
+      case 'suspicious_sharing': return 'Podejrzane logowanie: nowe urządzenie pojawiło się z innego kraju w krótkim czasie.';
+      case 'suspicious_country_change': return 'Uwaga: konto zalogowano z innego kraju niż poprzednio.';
+      case 'device_limit_exceeded': return 'Ktoś próbował dodać trzecie urządzenie — limit został zablokowany.';
+      case 'new_device_login': return 'Do konta dodano nowe urządzenie.';
+      case 'device_revoked': return 'Usunięto urządzenie z konta.';
+      default: return 'Zdarzenie bezpieczeństwa konta.';
+    }
+  }
+  Future<void> _revoke(Map<String,dynamic> device) async {
+    final id=device['device_id']?.toString()??'';
+    if(id.isEmpty)return;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      backgroundColor:panel,title:const Text('USUNĄĆ URZĄDZENIE?'),
+      content:Text('Urządzenie „${device['device_name']??'Android'}” utraci dostęp do konta BTTS.'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('ANULUJ')),
+        ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:red,foregroundColor:Colors.white),
+          onPressed:()=>Navigator.pop(ctx,true),child:const Text('USUŃ')),
+      ],
+    ));
+    if(ok!=true)return;
+    try {
+      await ApiSession.revokeDevice(id);
+      await _load();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Urządzenie zostało odłączone od konta.')));
+    } catch(e) {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));
+    }
+  }
+  @override
+  Widget build(BuildContext context) {
+    if(loading)return const Center(child:CircularProgressIndicator(color:red));
+    if(error!=null)return Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+      Text(error!,textAlign:TextAlign.center,style:const TextStyle(color:Colors.orangeAccent)),
+      const SizedBox(height:12),ElevatedButton(onPressed:_load,child:const Text('SPRÓBUJ PONOWNIE')),
+    ])));
+    return ListView(padding:const EdgeInsets.all(16),children:[
+      Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(14),border:Border.all(color:red.withValues(alpha:.35))),
+        child:const Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Icon(Icons.shield_outlined,color:red,size:26),SizedBox(width:10),
+          Expanded(child:Text('Na jednym koncie można mieć maksymalnie 2 aktywne urządzenia. Usunięcie urządzenia natychmiast odbiera mu dostęp.',style:TextStyle(color:Colors.white70,fontSize:12,height:1.4))),
+        ])),
+      const SizedBox(height:18),
+      const Text('TWOJE URZĄDZENIA',style:TextStyle(color:red,fontWeight:FontWeight.w900,letterSpacing:1)),
+      const SizedBox(height:9),
+      if(devices.isEmpty) const Text('Brak zarejestrowanych urządzeń.',style:TextStyle(color:Colors.white60)),
+      for(final device in devices) Container(
+        margin:const EdgeInsets.only(bottom:9),padding:const EdgeInsets.all(13),
+        decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(13),border:Border.all(color:device['current']==true?Colors.greenAccent.withValues(alpha:.5):Colors.white12)),
+        child:Row(children:[
+          Icon(Icons.phone_android,color:device['current']==true?Colors.greenAccent:Colors.white60,size:26),
+          const SizedBox(width:11),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(device['device_name']?.toString()??'Android',style:const TextStyle(fontWeight:FontWeight.w900)),
+            Text('Ostatnio: ${_stamp(device['last_seen_at'])}',style:const TextStyle(color:Colors.white54,fontSize:10)),
+            if((device['last_country']??'').toString().isNotEmpty)Text('Kraj: ${device['last_country']}',style:const TextStyle(color:Colors.white38,fontSize:10)),
+            if(device['current']==true)const Text('TO URZĄDZENIE',style:TextStyle(color:Colors.greenAccent,fontSize:9,fontWeight:FontWeight.w900)),
+          ])),
+          if(device['current']!=true)IconButton(onPressed:()=>_revoke(device),tooltip:'Odłącz urządzenie',icon:const Icon(Icons.link_off,color:red)),
+        ]),
+      ),
+      const SizedBox(height:15),
+      const Text('AKTYWNOŚĆ BEZPIECZEŃSTWA',style:TextStyle(color:red,fontWeight:FontWeight.w900,letterSpacing:1)),
+      const SizedBox(height:8),
+      if(alerts.isEmpty)const Text('Nie wykryto podejrzanych prób logowania.',style:TextStyle(color:Colors.white60,fontSize:12)),
+      for(final alert in alerts) Container(
+        margin:const EdgeInsets.only(bottom:8),padding:const EdgeInsets.all(12),
+        decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(12),border:Border.all(color:alert['event_type']=='suspicious_sharing'||alert['event_type']=='suspicious_country_change'?Colors.orangeAccent.withValues(alpha:.45):Colors.white10)),
+        child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Icon(alert['event_type']=='suspicious_sharing'||alert['event_type']=='suspicious_country_change'?Icons.warning_amber_rounded:Icons.info_outline,
+            color:alert['event_type']=='suspicious_sharing'||alert['event_type']=='suspicious_country_change'?Colors.orangeAccent:Colors.white54,size:18),
+          const SizedBox(width:9),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(_alertText(alert),style:const TextStyle(color:Colors.white70,fontSize:11,height:1.35)),
+            const SizedBox(height:4),Text(_stamp(alert['created_at']),style:const TextStyle(color:Colors.white38,fontSize:9)),
+          ])),
+        ]),
+      ),
+      const SizedBox(height:8),
+      OutlinedButton.icon(onPressed:_load,icon:const Icon(Icons.refresh),label:const Text('ODŚWIEŻ STATUS')),
+    ]);
+  }
 }
 
 class SharedChatPage extends StatefulWidget {
@@ -742,6 +1185,8 @@ class _DashboardState extends State<Dashboard> {
         actions: [
           IconButton(onPressed: loading ? null : () => refresh(force: true), icon: const Icon(Icons.refresh, color: red), tooltip: 'Odśwież'),
           IconButton(onPressed: ()=>setState(()=>tab=6), icon: const Icon(Icons.notifications_active_outlined,color:red), tooltip:'Alerty'),
+          IconButton(onPressed: ()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const SecurityDevicesPage())),
+            icon: const Icon(Icons.shield_outlined,color:red),tooltip:'Bezpieczeństwo konta'),
           IconButton(onPressed: inviteFriend, icon: const Icon(Icons.person_add_alt_1, color: red), tooltip: 'Zaproś znajomego'),
           IconButton(onPressed: ApiSession.logout, icon: const Icon(Icons.logout), tooltip: 'Wyloguj'),
         ],
