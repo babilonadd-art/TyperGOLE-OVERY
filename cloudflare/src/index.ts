@@ -115,8 +115,8 @@ async function handle(req:Request,env:Env):Promise<Response> {
   if(req.method==="POST" && path==="/api/chat") {
     const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
     const b=await body(req);
-    const nickname=String(b.nickname||"").replace(/[<>\\u0000-\\u001F]/g,"").trim().slice(0,24);
-    const message=String(b.message||"").replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g,"").trim();
+    const nickname=String(b.nickname||"").replace(/[<>\u0000-\u001F]/g,"").trim().slice(0,24);
+    const message=String(b.message||"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").trim();
     if(nickname.length<2) return json({error:"Nick musi mieć od 2 do 24 znaków."},400);
     if(!message||message.length>500) return json({error:"Wiadomość musi mieć od 1 do 500 znaków."},400);
     const recent=await env.DB.prepare("SELECT created_at FROM chat_messages WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(c.sub).first<any>();
