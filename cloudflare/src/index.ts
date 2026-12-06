@@ -42,12 +42,10 @@ async function auth(req:Request,env:Env):Promise<Claims|null> {
     if(!ok) return null;
     const c=JSON.parse(new TextDecoder().decode(unb64(p))) as Claims;
     if(c.exp<=Date.now()/1000) return null;
-    if(c.role==="member") {
-      const member=await env.DB.prepare("SELECT active FROM users WHERE id=?").bind(c.sub).first<any>();
-      if(!member || member.active!==1 || !c.device_id) return null;
-      const device=await env.DB.prepare("SELECT 1 AS ok FROM user_devices WHERE user_id=? AND device_id=? AND revoked_at IS NULL").bind(c.sub,c.device_id).first<any>();
-      if(!device) return null;
-    }
+    const account=await env.DB.prepare("SELECT active FROM users WHERE id=?").bind(c.sub).first<any>();
+    if(!account || account.active!==1 || !c.device_id) return null;
+    const device=await env.DB.prepare("SELECT 1 AS ok FROM user_devices WHERE user_id=? AND device_id=? AND revoked_at IS NULL").bind(c.sub,c.device_id).first<any>();
+    if(!device) return null;
     return c;
   } catch { return null; }
 }
@@ -119,7 +117,20 @@ async function handle(req:Request,env:Env):Promise<Response> {
       return json({error:"Niepełna konfiguracja administratora: "+missingConfig.join(", ")},503);
     }
     if(email===adminEmail && password===env.ADMIN_PASSWORD) {
-      const token=await issue(email,"admin",env);
+      const deviceId=String(b.device_id||"");
+      const deviceName=String(b.device_name||"Android").replace(/[<>\\u0000-\\u001F]/g,"").trim().slice(0,60)||"Android";
+      if(!/^[a-f0-9]{32}$/i.test(deviceId)) return json({error:"Zaktualizuj aplikację, aby zabezpieczyć to urządzenie."},400);
+      let admin=await env.DB.prepare("SELECT id,role FROM users WHERE email=? COLLATE NOCASE").bind(email).first<any>();
+      if(admin && admin.role!=="admin") return json({error:"Konflikt konfiguracji konta administratora."},409);
+      if(!admin) {
+        const id="admin-"+random(16), salt=random(16), pwh=await passwordHash(random(32),salt);
+        await env.DB.prepare("INSERT OR IGNORE INTO users (id,email,password_salt,password_hash,role) VALUES (?,?,?,?,'admin')").bind(id,email,salt,pwh).run();
+        admin=await env.DB.prepare("SELECT id,role FROM users WHERE email=? COLLATE NOCASE").bind(email).first<any>();
+      }
+      const enrolled=await registerDevice(req,env,admin.id,deviceId,deviceName);
+      if(!enrolled.ok) return json({error:enrolled.message},403);
+      await env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(new Date().toISOString(),admin.id).run();
+      const token=await issue(email,"admin",env,admin.id,deviceId);
       return json({token,user:{email,role:"admin"}});
     }
     const u=await env.DB.prepare("SELECT id,email,password_salt,password_hash,role,active FROM users WHERE email=? COLLATE NOCASE").bind(email).first<any>();
@@ -168,14 +179,12 @@ async function handle(req:Request,env:Env):Promise<Response> {
   }
   if(req.method==="GET" && path==="/api/devices") {
     const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
-    if(c.role!=="member") return json({devices:[],alerts:[]});
     const rows=await env.DB.prepare("SELECT device_id,device_name,first_seen_at,last_seen_at,last_country FROM user_devices WHERE user_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC").bind(c.sub).all<any>();
     const events=await env.DB.prepare("SELECT event_type,details,created_at FROM security_events WHERE user_id=? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days') ORDER BY id DESC LIMIT 12").bind(c.sub).all<any>();
     return json({devices:(rows.results||[]).map((d:any)=>({...d,current:d.device_id===c.device_id})),alerts:events.results||[]});
   }
   if(req.method==="POST" && path==="/api/devices/revoke") {
     const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
-    if(c.role!=="member") return json({error:"Ta funkcja dotyczy kont członków."},403);
     const b=await body(req), deviceId=String(b.device_id||"");
     if(!deviceId || deviceId===c.device_id) return json({error:"Nie można usunąć urządzenia, na którym jesteś teraz zalogowany."},400);
     const result=await env.DB.prepare("UPDATE user_devices SET revoked_at=? WHERE user_id=? AND device_id=? AND revoked_at IS NULL").bind(new Date().toISOString(),c.sub,deviceId).run();
