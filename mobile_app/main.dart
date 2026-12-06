@@ -47,6 +47,48 @@ class BttsNotifications {
     }
     await prefs.setString('btts_alert_snapshot_v1',jsonEncode(current));
   }
+  static Future<void> inspectSecurity(List<Map<String,dynamic>> events) async {
+    if (!await enabled('btts_alert_security')) return;
+    final prefs=await SharedPreferences.getInstance();
+    final lastSeen=prefs.getInt('btts_security_last_event_id');
+    final valid=events.where((e)=>e['id'] is num).toList()
+      ..sort((a,b)=>(a['id'] as num).compareTo(b['id'] as num));
+    if(valid.isEmpty)return;
+    if(lastSeen==null) {
+      await prefs.setInt('btts_security_last_event_id',(valid.last['id'] as num).toInt());
+      return;
+    }
+    for(final event in valid) {
+      final eventId=(event['id'] as num).toInt();
+      if(eventId<=lastSeen)continue;
+      final type=event['event_type']?.toString()??'';
+      String? title;
+      String body;
+      switch(type) {
+        case 'suspicious_sharing':
+          title='Podejrzane udostępnianie konta';
+          body='Wykryto logowanie z innego kraju w krótkim odstępie czasu. Sprawdź urządzenia w aplikacji.';
+          break;
+        case 'suspicious_country_change':
+          title='Nietypowa zmiana kraju logowania';
+          body='Konto zalogowano z innego kraju niż poprzednio. Sprawdź, czy to Ty.';
+          break;
+        case 'device_limit_exceeded':
+          title='Zablokowano trzecie urządzenie';
+          body='Ktoś próbował dodać kolejne urządzenie. Limit dwóch urządzeń zadziałał.';
+          break;
+        case 'new_device_login':
+          title='Nowe urządzenie na koncie BTTS';
+          body='Do konta dodano nowe urządzenie. Jeśli go nie rozpoznajesz, odłącz je w Bezpieczeństwie konta.';
+          break;
+        default:
+          body='';
+      }
+      if(title!=null)await show(body,title,300000+eventId%900000);
+    }
+    await prefs.setInt('btts_security_last_event_id',(valid.last['id'] as num).toInt());
+  }
+
   static Future<void> show(String body,String title,int id) async {
     const details=NotificationDetails(android:AndroidNotificationDetails('btts_alerts','Alerty BTTS',
       channelDescription:'Nowe typy i rozliczenia BTTS',importance:Importance.high,priority:Priority.high));
@@ -685,12 +727,13 @@ class AlertSettingsPage extends StatefulWidget {
   State<AlertSettingsPage> createState()=>_AlertSettingsPageState();
 }
 class _AlertSettingsPageState extends State<AlertSettingsPage> {
-  bool newPick=true, settled=true, ready=false;
+  bool newPick=true, settled=true, security=true, ready=false;
   @override
   void initState(){super.initState();_load();}
   Future<void> _load() async {
     newPick=await BttsNotifications.enabled('btts_alert_new_pick');
     settled=await BttsNotifications.enabled('btts_alert_settled');
+    security=await BttsNotifications.enabled('btts_alert_security');
     if(mounted)setState(()=>ready=true);
   }
   Widget _item(IconData icon,String title,String desc,bool value,ValueChanged<bool> change)=>Container(
@@ -712,6 +755,9 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
       }),
       _item(Icons.task_alt,'Rozliczenie typu','Powiadomienie, gdy typ zostanie rozliczony jako wygrany lub przegrany.',settled,(v) async {
         await BttsNotifications.setEnabled('btts_alert_settled',v);setState(()=>settled=v);
+      }),
+      _item(Icons.shield_outlined,'Bezpieczeństwo konta','Alert o nowym urządzeniu, podejrzanym logowaniu lub zablokowanej próbie dodania trzeciego urządzenia.',security,(v) async {
+        await BttsNotifications.setEnabled('btts_alert_security',v);setState(()=>security=v);
       }),
       const SizedBox(height:8),
       const Text('Aplikacja sprawdza aktualizacje co 2 minuty, gdy jest otwarta. Powiadomienia po zamknięciu aplikacji wymagają dodatkowej konfiguracji usługi push. Zezwól też na alerty BTTS w ustawieniach Androida.',style:TextStyle(color:Colors.white54,fontSize:11,height:1.5)),
@@ -909,6 +955,9 @@ class _DashboardState extends State<Dashboard> {
       if(!mounted)return;
       setState((){feed=decoded;loading=false;});
       await BttsNotifications.inspect(singles);
+      final securityEvents=(decoded['security_alerts'] as List? ?? [])
+        .whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
+      await BttsNotifications.inspectSecurity(securityEvents);
     }catch(e){
       if(!mounted)return;
       setState((){
