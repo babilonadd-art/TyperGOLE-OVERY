@@ -174,8 +174,7 @@ class _LoginPageState extends State<LoginPage> {
     backgroundColor:bg,body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
       child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
         Image.asset('assets/btts_bull_logo.jpg', width: 310, height: 224, fit: BoxFit.contain),
-        const SizedBox(height:8),
-        const Text('BTTS',style:TextStyle(color:red,fontSize:26,fontWeight:FontWeight.w900,letterSpacing:1.5)),
+        // The bull artwork already carries the BTTS branding; do not repeat it below.
         const SizedBox(height:8),
         const Text('Prywatny dostęp tylko na zaproszenie',style:TextStyle(color:Colors.white60)),
         const SizedBox(height:28),
@@ -350,6 +349,30 @@ class _DashboardState extends State<Dashboard> {
     try { return HttpDate.parse(value); } catch (_) { return DateTime.tryParse(value); }
   }
 
+
+  String _rssImageUrl(String item) {
+    final patterns = [
+      RegExp(r'<media:thumbnail[^>]*url="([^"]+)"', caseSensitive: false),
+      RegExp(r'<media:content[^>]*url="([^"]+)"', caseSensitive: false),
+      RegExp(r'<enclosure[^>]*url="([^"]+)"', caseSensitive: false),
+      RegExp(r'<img[^>]+src="([^"]+)"', caseSensitive: false),
+    ];
+    for (final pattern in patterns) {
+      final match = pattern.firstMatch(item);
+      final value = match?.group(1)?.trim() ?? '';
+      final uri = Uri.tryParse(value);
+      if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty) return value;
+    }
+    return '';
+  }
+
+  bool _isTodayWarsaw(DateTime? date) {
+    if (date == null) return false;
+    final local = date.toLocal();
+    final now = DateTime.now();
+    return local.year == now.year && local.month == now.month && local.day == now.day;
+  }
+
   Future<void> loadFootballNews() async {
     if (newsLoading) return;
     setState(() { newsLoading = true; newsError = null; });
@@ -374,10 +397,14 @@ class _DashboardState extends State<Dashboard> {
           final source = _rssTag(item, 'source');
           final description = _rssTag(item, 'description');
           final published = _rssTag(item, 'pubDate');
+          final publishedAt = _rssDate(published);
+          // Show only articles published today in the phone's local (Polish) date.
+          if (!_isTodayWarsaw(publishedAt)) continue;
           found.add({
             'title': title,
             'description': description,
             'link': link,
+            'image': _rssImageUrl(item),
             'source': source.isEmpty ? 'Google News · wiadomości piłkarskie' : source,
             'published': published,
           });
@@ -620,15 +647,15 @@ class _DashboardState extends State<Dashboard> {
               const Icon(Icons.public, color: red, size: 30),
               const SizedBox(width: 12),
               const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('PIŁKARSKIE WIEŚCI NA ŻYWO', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.0)),
+                Text('PIŁKARSKIE WIEŚCI Z DZISIAJ', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.0)),
                 SizedBox(height: 4),
-                Text('Świeże ciekawostki i wiadomości z internetu.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                Text('Materiały opublikowane dzisiaj. Każdy wpis ma datę i — jeśli źródło udostępnia — zdjęcie.', style: TextStyle(color: Colors.white70, fontSize: 12)),
               ])),
               IconButton(onPressed: newsLoading ? null : loadFootballNews, icon: const Icon(Icons.refresh, color: red), tooltip: 'Pobierz aktualności'),
             ]),
           ),
           const SizedBox(height: 8),
-          Text('OSTATNIE POBRANIE: $updated  ·  ŹRÓDŁO: GOOGLE NEWS RSS', style: const TextStyle(color: Colors.white38, fontSize: 9, fontWeight: FontWeight.w700)),
+          Text('POBRANO: $updated  ·  TYLKO DZISIEJSZE PUBLIKACJE', style: const TextStyle(color: Colors.white38, fontSize: 9, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
           if (newsLoading && footballNews.isEmpty)
             const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: red))),
@@ -648,6 +675,19 @@ class _DashboardState extends State<Dashboard> {
               decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(item['source'] ?? 'Wiadomości piłkarskie', style: const TextStyle(color: red, fontSize: 10, fontWeight: FontWeight.w900)),
+                if ((item['image'] ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 9),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: Image.network(
+                      item['image']!,
+                      width: double.infinity,
+                      height: 180,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 7),
                 Text(item['title'] ?? '', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.3)),
                 if ((item['description'] ?? '').isNotEmpty) ...[
