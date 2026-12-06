@@ -545,11 +545,39 @@ class _DashboardState extends State<Dashboard> {
 
   Widget _list(List<Map<String,dynamic>> items, {required String empty}) {
     if (items.isEmpty) return _message(Icons.sports_soccer, empty, 'ODŚWIEŻ', refresh);
+    final grouped = <String, List<Map<String,dynamic>>>{};
+    for (final item in items) {
+      final date = (item['date'] ?? item['match_date'] ?? '').toString();
+      grouped.putIfAbsent(date, () => <Map<String,dynamic>>[]).add(item);
+    }
     return RefreshIndicator(
       color: red,
       onRefresh: refresh,
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 22), children: [
-        for (final d in items) ...[_singleCard(d), const SizedBox(height: 12)]
+        for (final entry in grouped.entries) ...[
+          Container(
+            margin: const EdgeInsets.only(top: 8, bottom: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF26090D),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: red.withValues(alpha: .75)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.calendar_month, color: red, size: 18),
+              const SizedBox(width: 9),
+              Expanded(child: Text(
+                entry.key.isEmpty ? 'DATA NIEPODANA' : 'MECZE Z DNIA  ${entry.key}',
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8),
+              )),
+              Text('${entry.value.length} TYPÓW', style: const TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.w800)),
+            ]),
+          ),
+          for (final d in entry.value) ...[
+            _singleCard(d),
+            const SizedBox(height: 12),
+          ],
+        ],
       ]),
     );
   }
