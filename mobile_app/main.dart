@@ -98,7 +98,12 @@ class ApiSession {
     return Map<String,dynamic>.from(d as Map);
   }
   static Future<WebSocket> chatLive() async {
-    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+
+    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
+    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
+    return WebSocket.connect(socketUri.toString(),
+      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+  }
+  static Future<void> chatSend(String nickname,String message) async {
     final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
       headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
       body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
