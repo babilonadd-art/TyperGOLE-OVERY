@@ -57,7 +57,11 @@ class BttsNotifications {
 class ApiSession {
   static const _storage = FlutterSecureStorage();
   static final token = ValueNotifier<String?>(null);
-  static Future<void> init() async { token.value = await _storage.read(key: 'session_token'); }
+
+  static Future<void> init() async {
+    token.value = await _storage.read(key: 'session_token');
+  }
+
   static Future<String> _deviceId() async {
     final prefs = await SharedPreferences.getInstance();
     var value = prefs.getString('btts_installation_device_id');
@@ -70,382 +74,121 @@ class ApiSession {
     }
     return value!;
   }
+
   static const _deviceName = 'Android • BTTS';
+
   static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
-    final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
-      headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
+    final r = await http.post(
+      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
+      headers: {'content-type':'application/json'},
+      body: jsonEncode(data),
+    ).timeout(const Duration(seconds:15));
     final decoded = jsonDecode(r.body);
     final result = decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
-    if (r.statusCode < 200 || r.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'Błąd serwera (${r.statusCode})');
+    if (r.statusCode < 200 || r.statusCode >= 300) {
+      throw Exception(result['error']?.toString() ?? 'Błąd serwera (${r.statusCode})');
+    }
     return result;
   }
+
   static Future<void> _saveAuth(Map<String,dynamic> result) async {
     final value = result['token']?.toString();
     if (value == null || value.isEmpty) throw Exception('Serwer nie zwrócił tokenu logowania.');
     await _storage.write(key:'session_token',value:value);
     token.value = value;
   }
+
   static Future<void> login(String email,String password) async {
     final id = await _deviceId();
-    await _saveAuth(await _post('/auth/login',{'email':email,'password':password,'device_id':id,'device_name':_deviceName}));
+    await _saveAuth(await _post('/auth/login',{
+      'email':email,'password':password,'device_id':id,'device_name':_deviceName,
+    }));
   }
+
   static Future<void> register(String email,String code,String password) async {
     final id = await _deviceId();
-    await _saveAuth(await _post('/auth/register',{'email':email,'invite_code':code,'password':password,'device_id':id,'device_name':_deviceName}));
+    await _saveAuth(await _post('/auth/register',{
+      'email':email,'invite_code':code,'password':password,'device_id':id,'device_name':_deviceName,
+    }));
   }
+
   static Future<Map<String,dynamic>> devices() async {
-    final r = await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+
-  static Future<Map<String,dynamic>> invite(String email) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body) as Map<String,dynamic>;
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
-    return d;
-  }
-  static Future<Map<String,dynamic>> feed() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<Map<String,dynamic>> chatMessages() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<WebSocket> chatLive() async {
-    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
-    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
-    return WebSocket.connect(socketUri.toString(),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-  }
-  static Future<void> chatSend(String nickname,String message) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
-  }
-  static Future<void> logout() async {
-    await _storage.delete(key:'session_token');
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('btts_mobile_feed_v1');
-    await prefs.remove('btts_mobile_feed_fetched_at');
-    await prefs.remove('btts_mobile_feed_attempted_at');
-    token.value = null;
-  }).hasMatch(value)) {
-      final random = Random.secure();
-      value = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-      await prefs.setString('btts_installation_device_id', value);
-    }
-    return value;
-  }
-  static const _deviceName = 'Android • BTTS';
-  static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
-    final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
-      headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
-    final decoded = jsonDecode(r.body);
-    final result = decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
-    if (r.statusCode < 200 || r.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'Błąd serwera (${r.statusCode})');
-    return result;
-  }
-  static Future<void> _saveAuth(Map<String,dynamic> result) async {
-    final value = result['token']?.toString();
-    if (value == null || value.isEmpty) throw Exception('Serwer nie zwrócił tokenu logowania.');
-    await _storage.write(key:'session_token',value:value);
-    token.value = value;
-  }
-  static Future<void> login(String email,String password) async => _saveAuth(await _post('/auth/login',{'email':email,'password':password}));
-  static Future<void> register(String email,String code,String password) async => _saveAuth(await _post('/auth/register',{'email':email,'invite_code':code,'password':password}));
-  static Future<Map<String,dynamic>> invite(String email) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body) as Map<String,dynamic>;
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
-    return d;
-  }
-  static Future<Map<String,dynamic>> feed() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<Map<String,dynamic>> chatMessages() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<WebSocket> chatLive() async {
-    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
-    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
-    return WebSocket.connect(socketUri.toString(),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-  }
-  static Future<void> chatSend(String nickname,String message) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
-  }
-  static Future<void> logout() async {
-    await _storage.delete(key:'session_token');
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('btts_mobile_feed_v1');
-    await prefs.remove('btts_mobile_feed_fetched_at');
-    await prefs.remove('btts_mobile_feed_attempted_at');
-    token.value = null;
-  }), '')}/api/devices'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
+    final r = await http.get(
+      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/devices'),
+      headers:{'authorization':'Bearer ${token.value}'},
+    ).timeout(const Duration(seconds:15));
     final d = jsonDecode(r.body);
     if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map?d['error']?.toString()??'Nie udało się pobrać urządzeń.':'Błąd pobierania urządzeń.');
+    if(r.statusCode<200||r.statusCode>=300) {
+      throw Exception(d is Map ? d['error']?.toString()??'Nie udało się pobrać urządzeń.' : 'Błąd pobierania urządzeń.');
+    }
     return Map<String,dynamic>.from(d as Map);
   }
+
   static Future<void> revokeDevice(String deviceId) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+
-  static Future<Map<String,dynamic>> invite(String email) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
+    final r = await http.post(
+      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/devices/revoke'),
       headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body) as Map<String,dynamic>;
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
-    return d;
-  }
-  static Future<Map<String,dynamic>> feed() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<Map<String,dynamic>> chatMessages() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
+      body:jsonEncode({'device_id':deviceId}),
+    ).timeout(const Duration(seconds:15));
+    final d = jsonDecode(r.body);
     if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<WebSocket> chatLive() async {
-    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
-    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
-    return WebSocket.connect(socketUri.toString(),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-  }
-  static Future<void> chatSend(String nickname,String message) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
-  }
-  static Future<void> logout() async {
-    await _storage.delete(key:'session_token');
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('btts_mobile_feed_v1');
-    await prefs.remove('btts_mobile_feed_fetched_at');
-    await prefs.remove('btts_mobile_feed_attempted_at');
-    token.value = null;
-  }).hasMatch(value)) {
-      final random = Random.secure();
-      value = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-      await prefs.setString('btts_installation_device_id', value);
+    if(r.statusCode<200||r.statusCode>=300) {
+      throw Exception(d is Map ? d['error']?.toString()??'Nie udało się usunąć urządzenia.' : 'Błąd usuwania urządzenia.');
     }
-    return value;
   }
-  static const _deviceName = 'Android • BTTS';
-  static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
-    final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
-      headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
-    final decoded = jsonDecode(r.body);
-    final result = decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
-    if (r.statusCode < 200 || r.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'Błąd serwera (${r.statusCode})');
-    return result;
-  }
-  static Future<void> _saveAuth(Map<String,dynamic> result) async {
-    final value = result['token']?.toString();
-    if (value == null || value.isEmpty) throw Exception('Serwer nie zwrócił tokenu logowania.');
-    await _storage.write(key:'session_token',value:value);
-    token.value = value;
-  }
-  static Future<void> login(String email,String password) async => _saveAuth(await _post('/auth/login',{'email':email,'password':password}));
-  static Future<void> register(String email,String code,String password) async => _saveAuth(await _post('/auth/register',{'email':email,'invite_code':code,'password':password}));
+
   static Future<Map<String,dynamic>> invite(String email) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
+    final r=await http.post(
+      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
       headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
+      body:jsonEncode({'email':email}),
+    ).timeout(const Duration(seconds:15));
     final d=jsonDecode(r.body) as Map<String,dynamic>;
     if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
     return d;
   }
+
   static Future<Map<String,dynamic>> feed() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
+    final r=await http.get(
+      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
+      headers:{'authorization':'Bearer ${token.value}'},
+    ).timeout(const Duration(seconds:15));
     final d=jsonDecode(r.body);
     if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
     if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
     return Map<String,dynamic>.from(d as Map);
   }
+
   static Future<Map<String,dynamic>> chatMessages() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
+    final r=await http.get(
+      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+      headers:{'authorization':'Bearer ${token.value}'},
+    ).timeout(const Duration(seconds:12));
     final d=jsonDecode(r.body);
     if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
     if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
     return Map<String,dynamic>.from(d as Map);
   }
+
   static Future<WebSocket> chatLive() async {
-    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
+    final base=Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat/live');
     final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
     return WebSocket.connect(socketUri.toString(),
       headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
   }
+
   static Future<void> chatSend(String nickname,String message) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
+    final r=await http.post(
+      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
       headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
+      body:jsonEncode({'nickname':nickname,'message':message}),
+    ).timeout(const Duration(seconds:12));
     final d=jsonDecode(r.body);
     if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
     if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
   }
-  static Future<void> logout() async {
-    await _storage.delete(key:'session_token');
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('btts_mobile_feed_v1');
-    await prefs.remove('btts_mobile_feed_fetched_at');
-    await prefs.remove('btts_mobile_feed_attempted_at');
-    token.value = null;
-  }), '')}/api/devices/revoke'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'device_id':deviceId})).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map?d['error']?.toString()??'Nie udało się usunąć urządzenia.':'Błąd usuwania urządzenia.');
-  }
-  static Future<Map<String,dynamic>> invite(String email) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body) as Map<String,dynamic>;
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
-    return d;
-  }
-  static Future<Map<String,dynamic>> feed() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<Map<String,dynamic>> chatMessages() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<WebSocket> chatLive() async {
-    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
-    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
-    return WebSocket.connect(socketUri.toString(),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-  }
-  static Future<void> chatSend(String nickname,String message) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
-  }
-  static Future<void> logout() async {
-    await _storage.delete(key:'session_token');
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('btts_mobile_feed_v1');
-    await prefs.remove('btts_mobile_feed_fetched_at');
-    await prefs.remove('btts_mobile_feed_attempted_at');
-    token.value = null;
-  }).hasMatch(value)) {
-      final random = Random.secure();
-      value = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-      await prefs.setString('btts_installation_device_id', value);
-    }
-    return value;
-  }
-  static const _deviceName = 'Android • BTTS';
-  static Future<Map<String,dynamic>> _post(String path, Map<String,dynamic> data) async {
-    final r = await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}$path'),
-      headers: {'content-type':'application/json'}, body: jsonEncode(data)).timeout(const Duration(seconds:15));
-    final decoded = jsonDecode(r.body);
-    final result = decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
-    if (r.statusCode < 200 || r.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'Błąd serwera (${r.statusCode})');
-    return result;
-  }
-  static Future<void> _saveAuth(Map<String,dynamic> result) async {
-    final value = result['token']?.toString();
-    if (value == null || value.isEmpty) throw Exception('Serwer nie zwrócił tokenu logowania.');
-    await _storage.write(key:'session_token',value:value);
-    token.value = value;
-  }
-  static Future<void> login(String email,String password) async => _saveAuth(await _post('/auth/login',{'email':email,'password':password}));
-  static Future<void> register(String email,String code,String password) async => _saveAuth(await _post('/auth/register',{'email':email,'invite_code':code,'password':password}));
-  static Future<Map<String,dynamic>> invite(String email) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/admin/invite'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'email':email})).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body) as Map<String,dynamic>;
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d['error']?.toString()??'Nie udało się utworzyć zaproszenia.');
-    return d;
-  }
-  static Future<Map<String,dynamic>> feed() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/feed'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:15));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401) { await logout(); throw Exception('Sesja wygasła. Zaloguj się ponownie.'); }
-    if(r.statusCode<200||r.statusCode>=300) throw Exception(d is Map ? d['error']?.toString()??'Błąd pobierania' : 'Błąd pobierania');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<Map<String,dynamic>> chatMessages() async {
-    final r=await http.get(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Błąd czatu':'Błąd czatu');
-    return Map<String,dynamic>.from(d as Map);
-  }
-  static Future<WebSocket> chatLive() async {
-    final base=Uri.parse(apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')+'/api/chat/live');
-    final socketUri=base.replace(scheme:base.scheme=='https'?'wss':'ws');
-    return WebSocket.connect(socketUri.toString(),
-      headers:{'authorization':'Bearer ${token.value}'}).timeout(const Duration(seconds:12));
-  }
-  static Future<void> chatSend(String nickname,String message) async {
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
-  }
+
   static Future<void> logout() async {
     await _storage.delete(key:'session_token');
     final prefs = await SharedPreferences.getInstance();
