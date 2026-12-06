@@ -10,6 +10,21 @@ const red = Color(0xFFE32636);
 const bg = Color(0xFF090909);
 const panel = Color(0xFF171717);
 
+const footballFacts = <Map<String, String>>[
+  {'category':'MISTRZOSTWA ŚWIATA','title':'Narodziny mundialu','fact':'Pierwsze mistrzostwa świata FIFA rozegrano w 1930 roku w Urugwaju. Gospodarze zostali pierwszymi mistrzami świata.','source':'FIFA · Historia mundialu'},
+  {'category':'MISTRZOSTWA ŚWIATA','title':'Pierwszy strzelec','fact':'Pierwszego gola w historii mistrzostw świata zdobył Francuz Lucien Laurent. Trafił w meczu z Meksykiem w 1930 roku.','source':'FIFA · Archiwum mundialu'},
+  {'category':'REPREZENTACJE','title':'Pięć gwiazdek Brazylii','fact':'Brazylia jest rekordzistą męskich mistrzostw świata — zdobyła tytuł pięć razy.','source':'FIFA · Mistrzowie świata'},
+  {'category':'REPREZENTACJE','title':'Pelé i finał w wieku 17 lat','fact':'Pelé miał 17 lat, gdy zagrał w finale mundialu 1958. W wygranym 5:2 meczu ze Szwecją strzelił dwa gole.','source':'FIFA · Mundial 1958'},
+  {'category':'KLUBY','title':'Pięć triumfów z rzędu','fact':'Real Madryt wygrał pięć pierwszych edycji Pucharu Europy — od sezonu 1955/56 do 1959/60.','source':'UEFA · Historia Pucharu Europy'},
+  {'category':'HISTORIA','title':'Zasady, które uporządkowały futbol','fact':'W 1863 roku w Anglii powstał The Football Association. Jego pierwsze przepisy pomogły ujednolicić zasady gry.','source':'The FA · Historia federacji'},
+  {'category':'NAGRODY','title':'Pierwsza Złota Piłka','fact':'Pierwszą Złotą Piłkę magazynu France Football otrzymał w 1956 roku angielski piłkarz Stanley Matthews.','source':'France Football · Ballon d’Or'},
+  {'category':'MISTRZOSTWA ŚWIATA','title':'Meksyk 1970 i trzecia korona','fact':'Brazylia zdobyła trzeci tytuł mistrza świata w 1970 roku. Po tym triumfie otrzymała na własność oryginalne trofeum Jules’a Rimeta.','source':'FIFA · Mundial 1970'},
+  {'category':'PIŁKA KOBIECA','title':'Pierwszy mundial kobiet','fact':'Pierwsze oficjalne mistrzostwa świata kobiet FIFA odbyły się w 1991 roku w Chinach. Wygrały je Stany Zjednoczone.','source':'FIFA · Historia mundialu kobiet'},
+  {'category':'MISTRZOSTWA ŚWIATA','title':'Anglia na szczycie','fact':'Anglia zdobyła swój jedyny dotąd tytuł mistrza świata mężczyzn w 1966 roku, jako gospodarz turnieju.','source':'FIFA · Mundial 1966'},
+];
+
+
+
 class ApiSession {
   static const _storage = FlutterSecureStorage();
   static final token = ValueNotifier<String?>(null);
@@ -270,7 +285,7 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'HISTORIA SOLO', 'POWIADOMIENIA'];
+    final titles = ['DZISIEJSZE TYPY SOLO', 'ANALIZA MECZÓW', 'HISTORIA SOLO', 'POWIADOMIENIA', 'CIEKAWOSTKI PIŁKARSKIE'];
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 18,
@@ -327,6 +342,7 @@ class _DashboardState extends State<Dashboard> {
           NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Analiza'),
           NavigationDestination(icon: Icon(Icons.history), label: 'Historia'),
           NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Alerty'),
+          NavigationDestination(icon: Icon(Icons.lightbulb_outline), selectedIcon: Icon(Icons.lightbulb), label: 'Ciekawostki'),
         ],
       ),
     );
@@ -351,11 +367,63 @@ class _DashboardState extends State<Dashboard> {
       case 2:
         final past = singles.where((d) => ((d['date'] ?? d['match_date'])?.toString() ?? '') .compareTo(today) < 0).toList();
         return _list(past, empty: 'Historia typów SOLO pojawi się tutaj.');
-      default:
+      case 3:
         return _message(Icons.notifications_active_outlined,
           'Powiadomienia push będą kolejnym etapem. Na razie możesz odświeżać aplikację przyciskiem u góry.',
           'ODŚWIEŻ DANE', refresh);
+      default:
+        return _triviaPage();
     }
+  }
+
+  Widget _triviaPage() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 5, 16, 24),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF31080D), Color(0xFF171717)]),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: red.withValues(alpha: .55)),
+          ),
+          child: const Row(children: [
+            Icon(Icons.lightbulb, color: red, size: 30),
+            SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('PIŁKARSKA WIEDZA', style: TextStyle(color: red, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              SizedBox(height: 4),
+              Text('Krótkie fakty, wielkie historie i rekordy futbolu.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+            ])),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        for (var i = 0; i < footballFacts.length; i++) ...[
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(color: red.withValues(alpha: .15), borderRadius: BorderRadius.circular(7)),
+                  child: Text(footballFacts[i]['category']!, style: const TextStyle(color: red, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .7)),
+                ),
+                const Spacer(),
+                Text('#${i + 1}', style: const TextStyle(color: Colors.white38, fontSize: 11, fontWeight: FontWeight.bold)),
+              ]),
+              const SizedBox(height: 10),
+              Text(footballFacts[i]['title']!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 7),
+              Text(footballFacts[i]['fact']!, style: const TextStyle(color: Colors.white70, height: 1.45, fontSize: 13)),
+              const SizedBox(height: 10),
+              Text('ŹRÓDŁO: ${footballFacts[i]['source']!}', style: const TextStyle(color: Colors.white38, fontSize: 9, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          const SizedBox(height: 11),
+        ],
+      ],
+    );
   }
 
   Widget _list(List<Map<String,dynamic>> items, {required String empty}) {
