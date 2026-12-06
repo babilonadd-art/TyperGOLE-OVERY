@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show HttpDate;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -217,6 +218,10 @@ class _DashboardState extends State<Dashboard> {
     return match == null ? '' : _xmlText(match.group(1)!);
   }
 
+  DateTime? _rssDate(String value) {
+    try { return HttpDate.parse(value); } catch (_) { return DateTime.tryParse(value); }
+  }
+
   Future<void> loadFootballNews() async {
     if (newsLoading) return;
     setState(() { newsLoading = true; newsError = null; });
@@ -233,7 +238,7 @@ class _DashboardState extends State<Dashboard> {
       for (final response in responses) {
         if (response.statusCode < 200 || response.statusCode >= 300) continue;
         final xml = response.body;
-        for (final match in RegExp(r'<item>([\\s\\S]*?)</item>', caseSensitive: false).allMatches(xml)) {
+        for (final match in RegExp(r'<item>([\s\S]*?)</item>', caseSensitive: false).allMatches(xml)) {
           final item = match.group(1)!;
           final title = _rssTag(item, 'title');
           final link = _rssTag(item, 'link');
@@ -251,8 +256,8 @@ class _DashboardState extends State<Dashboard> {
         }
       }
       found.sort((a, b) {
-        final da = DateTime.tryParse(a['published'] ?? '') ?? (DateTime.tryParse(a['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0));
-        final db = DateTime.tryParse(b['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final da = _rssDate(a['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final db = _rssDate(b['published'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
         return db.compareTo(da);
       });
       if (!mounted) return;
