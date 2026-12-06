@@ -93,8 +93,12 @@ def build_feed(state, now=None):
         if not p.get("mobile_solo_publishable"):
             continue
         analysis = p.get("analysis") or {}
-        settled = bool(p.get("settled"))
-        won = p.get("won") if settled else None
+        # App SOLO history accepts both the current individual settlement
+        # fields and confirmed per-fixture results saved by the previous BTTS flow.
+        leg_settled = bool(p.get("btts_double_leg_ready"))
+        settled = bool(p.get("settled") or leg_settled)
+        won = (p.get("won") if p.get("settled")
+               else p.get("btts_double_leg_won") if leg_settled else None)
         match_date = p.get("date") or ""
         kickoff = p.get("kickoff_time") or ""
         singles.append({
@@ -115,8 +119,8 @@ def build_feed(state, now=None):
             "won": won,
             "result_status": ("won" if won is True else "lost" if won is False else "pending"),
             "result_label": ("WYGRANY" if won is True else "PRZEGRANY" if won is False else "OCZEKUJE"),
-            "score": p.get("settled_score") or p.get("score") or "",
-            "settled_at": p.get("settled_at") or "",
+            "score": p.get("settled_score") or p.get("btts_double_leg_score") or p.get("score") or "",
+            "settled_at": p.get("settled_at") or p.get("btts_double_leg_ready_at") or "",
             "analysis": {
                 "score": analysis.get("score"),
                 "method": analysis.get("method"),
