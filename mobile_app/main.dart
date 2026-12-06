@@ -1353,7 +1353,7 @@ class _DashboardState extends State<Dashboard> {
     final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
     final time = kickoff != null
         ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
-        : RegExp(r'^\d{1,2}:\d{2}).hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
+        : RegExp(r'^\d{1,2}:\d{2}.hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
     final home = (p['home'] ?? 'Gospodarze').toString();
     final away = (p['away'] ?? 'Goście').toString();
     int metric(String key) => (m[key] as num?)?.round() ?? 0;
@@ -1641,7 +1641,7 @@ class _DashboardState extends State<Dashboard> {
     final kickoff = DateTime.tryParse(kickoffRaw)?.toLocal();
     final time = kickoff != null
         ? '${kickoff.hour.toString().padLeft(2,'0')}:${kickoff.minute.toString().padLeft(2,'0')}'
-        : RegExp(r'^\d{1,2}:\d{2}).hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
+        : RegExp(r'^\\d{1,2}:\\d{2}$').hasMatch(kickoffRaw) ? kickoffRaw : 'Godzina nieznana';
     final a = Map<String,dynamic>.from(p['analysis'] as Map? ?? {});
     final metrics = Map<String,dynamic>.from(a['metrics'] as Map? ?? {});
     final score = a['score'];
