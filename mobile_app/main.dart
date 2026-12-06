@@ -1151,24 +1151,3 @@ class _DashboardState extends State<Dashboard> {
     ])),
   );
 }
-), ''));
-    final uri=base.replace(
-      scheme:base.scheme=='https'?'wss':'ws',
-      path:'${base.path.replaceFirst(RegExp(r'/+
-    final r=await http.post(Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/chat'),
-      headers:{'content-type':'application/json','authorization':'Bearer ${token.value}'},
-      body:jsonEncode({'nickname':nickname,'message':message})).timeout(const Duration(seconds:12));
-    final d=jsonDecode(r.body);
-    if(r.statusCode==401){await logout();throw Exception('Sesja wygasła. Zaloguj się ponownie.');}
-    if(r.statusCode<200||r.statusCode>=300)throw Exception(d is Map?d['error']?.toString()??'Nie udało się wysłać wiadomości.':'Nie udało się wysłać wiadomości.');
-  }
-  static Future<void> logout() async {
-    await _storage.delete(key:'session_token');
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('btts_mobile_feed_v1');
-    await prefs.remove('btts_mobile_feed_fetched_at');
-    await prefs.remove('btts_mobile_feed_attempted_at');
-    token.value = null;
-  }
-}
-
