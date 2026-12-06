@@ -215,8 +215,8 @@ class _SharedChatPageState extends State<SharedChatPage> {
       final data=await ApiSession.chatMessages();
       if(!mounted)return;
       final rows=(data['messages'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
-      setState(()=>{messages=rows,activeUsers=(data['active_users'] as num?)?.toInt()??0,error=null,loading=false});
-    }catch(e){if(mounted)setState(()=>{error=e.toString().replaceFirst('Exception: ',''),loading=false});}
+      setState(() { messages=rows; activeUsers=(data['active_users'] as num?)?.toInt()??0; error=null; loading=false; });
+    }catch(e){if(mounted)setState(() { error=e.toString().replaceFirst('Exception: ',''); loading=false; });}
   }
   Future<void> _send() async {
     final value=input.text.trim();
