@@ -195,8 +195,12 @@ async function handle(req:Request,env:Env):Promise<Response> {
   if(req.method==="GET" && path==="/api/feed") {
     const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
     const row=await env.DB.prepare("SELECT payload,updated_at FROM mobile_feed WHERE id=1").first<any>();
-    if(!row) return json({error:"Feed jeszcze nie został opublikowany.",doubles:[]},200);
-    try { return json(JSON.parse(row.payload)); } catch { return json({error:"Nieprawidłowe dane feedu."},500); }
+    if(!row) return json({error:"Feed jeszcze nie został opublikowany.",doubles:[],security_alerts:[]},200);
+    try {
+      const feed=JSON.parse(row.payload);
+      const events=await env.DB.prepare("SELECT id,event_type,details,created_at FROM security_events WHERE user_id=? AND id>(SELECT COALESCE(MAX(id),0)-20 FROM security_events WHERE user_id=?) ORDER BY id ASC LIMIT 20").bind(c.sub,c.sub).all<any>();
+      return json({...feed,security_alerts:events.results||[]});
+    } catch { return json({error:"Nieprawidłowe dane feedu."},500); }
   }
   if(req.method==="GET" && path==="/api/chat/live") {
     const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
