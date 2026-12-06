@@ -141,18 +141,18 @@ jobs:
                   if "android {" in g and "compileOptions {" in g:
                       g = g.replace(
                           "compileOptions {",
-                          "compileOptions {\\n        isCoreLibraryDesugaringEnabled = true",
+                          "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
                           1
                       )
                   else:
-                      g += "\\n\\nandroid {\\n    compileOptions {\\n        sourceCompatibility = JavaVersion.VERSION_1_8\\n        targetCompatibility = JavaVersion.VERSION_1_8\\n        isCoreLibraryDesugaringEnabled = true\\n    }\\n}\\n"
+                      g += "\n\nandroid {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_1_8\n        targetCompatibility = JavaVersion.VERSION_1_8\n        isCoreLibraryDesugaringEnabled = true\n    }\n}\n"
 
               dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")'
               if dependency not in g:
                   if "dependencies {" in g:
-                      g = g.replace("dependencies {", "dependencies {\\n    " + dependency, 1)
+                      g = g.replace("dependencies {", "dependencies {\n    " + dependency, 1)
                   else:
-                      g += "\\ndependencies {\\n    " + dependency + "\\n}\\n"
+                      g += "\ndependencies {\n    " + dependency + "\n}\n"
 
               if "isCoreLibraryDesugaringEnabled = true" not in g or dependency not in g:
                   raise SystemExit("Core library desugaring configuration was not applied")
