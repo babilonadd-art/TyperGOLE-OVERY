@@ -1181,7 +1181,7 @@ class _DashboardState extends State<Dashboard> {
     if (awayFailed != null && awayFailed <= .2) reasons.add('$away rzadko kończy mecz bez zdobytej bramki.');
     final hasChart = hn > 0 || an > 0;
     Widget bar(String name, int value, int total) {
-      final ratio = total > 0 ? (value / total).clamp(0.0, 1.0) : 0.0;
+      final double ratio = total > 0 ? (value / total).clamp(0.0, 1.0).toDouble() : 0.0;
       return Padding(
         padding: const EdgeInsets.only(top: 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
