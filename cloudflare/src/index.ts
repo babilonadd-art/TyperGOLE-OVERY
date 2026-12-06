@@ -109,7 +109,7 @@ async function handle(req:Request,env:Env):Promise<Response> {
   if(req.method==="GET" && path==="/api/chat") {
     const c=await auth(req,env); if(!c) return json({error:"Zaloguj się ponownie."},401);
     const rows=await env.DB.prepare("SELECT id,nickname,message,created_at FROM chat_messages WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 80").all<any>();
-    const active=await env.DB.prepare("SELECT COUNT(DISTINCT user_id) AS count FROM chat_messages WHERE created_at>=datetime('now','-2 minutes') AND deleted_at IS NULL").first<any>();
+    const active=await env.DB.prepare("SELECT COUNT(DISTINCT user_id) AS count FROM chat_messages WHERE created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 minutes') AND deleted_at IS NULL").first<any>();
     return json({messages:(rows.results||[]).reverse(),active_users:Number(active?.count||0)});
   }
   if(req.method==="POST" && path==="/api/chat") {
