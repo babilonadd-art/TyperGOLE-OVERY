@@ -133,6 +133,18 @@ jobs:
           if gradle.exists():
               g = gradle.read_text()
               g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+              g = g.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 37")
+              if "isCoreLibraryDesugaringEnabled = true" not in g:
+                  g = g.replace(
+                      "targetCompatibility = JavaVersion.VERSION_1_8",
+                      "targetCompatibility = JavaVersion.VERSION_1_8\n            isCoreLibraryDesugaringEnabled = true"
+                  )
+              if "coreLibraryDesugaring(" not in g:
+                  g = g.replace(
+                      "dependencies {",
+                      'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")',
+                      1
+                  )
               gradle.write_text(g)
           PY
       - name: Validate backend URL
