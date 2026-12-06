@@ -136,8 +136,9 @@ jobs:
               g = g.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 37")
               if "isCoreLibraryDesugaringEnabled = true" not in g:
                   g = g.replace(
-                      "targetCompatibility = JavaVersion.VERSION_1_8",
-                      "targetCompatibility = JavaVersion.VERSION_1_8\n            isCoreLibraryDesugaringEnabled = true"
+                      "compileOptions {",
+                      "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
+                      1
                   )
               if "coreLibraryDesugaring(" not in g:
                   g = g.replace(
